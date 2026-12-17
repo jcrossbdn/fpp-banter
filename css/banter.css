@@ -1,0 +1,107 @@
+/*
+ * Banter - the few rules Bootstrap doesn't cover. Scoped to #banterApp and
+ * coloured only with Bootstrap / FPP CSS variables, so light and dark themes
+ * both work (PLUGIN_GUIDELINES 8.2, 8.5).
+ */
+#banterApp {
+    position: relative;
+}
+
+#banterApp .banter-callout {
+    background-color: var(--bs-tertiary-bg);
+}
+
+#banterApp .banter-name-input {
+    min-width: 10rem;
+}
+
+#banterApp .banter-items .banter-item-cell {
+    min-width: 14rem;
+}
+
+#banterApp .banter-items tr.banter-off .banter-item-cell {
+    opacity: 0.6;
+}
+
+#banterApp .banter-hero {
+    font-size: 2.25rem;
+    font-weight: 600;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+#banterApp .banter-tile-text {
+    font-size: 1.15rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+#banterApp .banter-num {
+    font-variant-numeric: tabular-nums;
+    min-width: 2.5rem;
+    text-align: right;
+}
+
+/* Meter bars in the "by list" / "by item" tables */
+#banterApp .banter-meter {
+    height: 0.5rem;
+    border-radius: 0.25rem;
+    background-color: var(--bs-secondary-bg);
+    overflow: hidden;
+}
+
+#banterApp .banter-meter-fill {
+    height: 100%;
+    border-radius: 0.25rem;
+    background-color: var(--bs-primary);
+}
+
+/* SVG charts */
+#banterApp .banter-chart {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+#banterApp .banter-svg {
+    display: block;
+    max-width: 100%;
+}
+
+#banterApp .banter-bar {
+    fill: var(--bs-primary);
+}
+
+#banterApp .banter-barg.hover .banter-bar {
+    fill: var(--bs-primary-text-emphasis);
+}
+
+#banterApp .banter-hit {
+    fill: var(--bs-body-bg);
+    fill-opacity: 0;
+    cursor: pointer;
+}
+
+#banterApp .banter-grid {
+    stroke: var(--bs-border-color-translucent);
+    stroke-width: 1;
+}
+
+#banterApp .banter-axis {
+    stroke: var(--bs-border-color);
+    stroke-width: 1;
+}
+
+#banterApp .banter-tick {
+    fill: var(--bs-secondary-color);
+    font-size: 11px;
+}
+
+#banterApp .banter-tooltip {
+    position: absolute;
+    z-index: 1050;
+    pointer-events: none;
+    max-width: 18rem;
+    background-color: var(--bs-body-bg);
+    color: var(--bs-body-color);
+}

@@ -1,0 +1,26 @@
+[
+    {
+        "name": "Banter - Play Random",
+        "description": "Plays a random item from a Banter list, then goes back to what was playing. For use outside playlists (schedule, buttons, events, MQTT). Inside a playlist, use a Dynamic entry instead - see the Banter help page.",
+        "script": "banter-play-random.sh",
+        "args": [
+            {
+                "name": "list",
+                "description": "Banter List",
+                "type": "string",
+                "contentListUrl": "api/plugin/fpp-banter/listNames",
+                "optional": false,
+                "tip": "The Banter list to pick a random item from."
+            },
+            {
+                "name": "when",
+                "description": "When",
+                "type": "string",
+                "contents": ["Immediately", "After Current Item"],
+                "default": "Immediately",
+                "optional": true,
+                "tip": "Immediately pauses the running playlist (or starts one if nothing is playing) and resumes it afterwards. After Current Item waits for the current item to finish."
+            }
+        ]
+    }
+]

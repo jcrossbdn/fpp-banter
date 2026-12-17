@@ -1,0 +1,35 @@
+{
+	"repoName": "fpp-banter",
+	"name": "Banter - Random Between-Song Bits",
+	"author": "Jason Cross (jcrossbdn)",
+	"description": "Build named lists of jokes, skits and other between-song bits (sequences, media or whole playlists) and have a playlist play a random one from a list. Items are shuffled so none repeats until the whole list has played, and every play is counted for the built-in history graphs. Runs on this player only; nothing is sent anywhere.",
+	"homeURL": "https://github.com/jcrossbdn/fpp-banter",
+	"srcURL": "https://github.com/jcrossbdn/fpp-banter.git",
+	"bugURL": "https://github.com/jcrossbdn/fpp-banter/issues",
+	"iconURL": "https://raw.githubusercontent.com/jcrossbdn/fpp-banter/main/icon.png",
+	"allowUpdates": 1,
+	"releaseNotesStyle": "gitHistory",
+	"privacy": {
+		"summary": "Runs on this player only. Keeps your lists and a play history (which bit played and when) in the plugin's data folder. Nothing leaves the player.",
+		"sends": [],
+		"collects": [],
+		"sensors": [],
+		"remoteAccess": "none",
+		"systemChanges": [
+			{
+				"kind": "core-settings",
+				"what": "The 'Banter - Play Random' command saves a one-step playlist named Banter-Command through FPP's playlist API (removed on uninstall)"
+			}
+		],
+		"closedCode": false,
+		"other": "Uninstall deletes the lists, play history and the Banter-Command playlist (a Reinstall keeps them). Like FPP's own API, the plugin's API can be used by anyone who can reach this player."
+	},
+	"versions": [
+		{
+			"minFPPVersion": "10.0",
+			"maxFPPVersion": "0",
+			"branch": "main",
+			"sha": ""
+		}
+	]
+}
