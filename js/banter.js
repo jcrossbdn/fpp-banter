@@ -596,8 +596,8 @@
 					drag ? el('span', { class: 'banter-grip me-1', 'aria-hidden': 'true', title: 'Drag to move', text: '⋮⋮' }) : null,
 					String(idx + 1)
 				]),
-				el('td', { class: 'text-center' }, [el('div', { class: 'form-check form-switch d-inline-block m-0' }, [el('input', {
-					type: 'checkbox', role: 'switch', class: 'form-check-input', checked: it.enabled ? true : null,
+				el('td', { class: 'text-center' }, [el('div', { class: 'd-inline-flex m-0' }, [el('input', {
+					type: 'checkbox', class: 'form-check-input m-0', checked: it.enabled ? true : null,
 					'aria-label': 'Play ' + it.label,
 					onchange: function (ev) {
 						var on = ev.target.checked;
@@ -1248,6 +1248,24 @@
 		$id('banterItemSequence').addEventListener('change', suggestMediaForSequence);
 		$id('banterAddItemForm').addEventListener('submit', addItem);
 		buildAddRules();
+
+		// "Add an item" / "Import sequences by name" panels: opened and closed here
+		// rather than by Bootstrap's collapse, so a click always works. One at a time.
+		var panels = [['banterAddToggle', 'banterAddWrap', 'banterItemType'], ['banterImportToggle', 'banterImportWrap', 'banterImportPattern']];
+		panels.forEach(function (pnl) {
+			$id(pnl[0]).addEventListener('click', function () {
+				var opening = $id(pnl[1]).classList.contains('d-none');
+				panels.forEach(function (other) {
+					var show = opening && other === pnl;
+					$id(other[1]).classList.toggle('d-none', !show);
+					$id(other[0]).setAttribute('aria-expanded', show ? 'true' : 'false');
+					$id(other[0]).classList.toggle('active', show);
+				});
+				if (opening) {
+					try { $id(pnl[2]).focus({ preventScroll: true }); } catch (e) { $id(pnl[2]).focus(); }
+				}
+			});
+		});
 
 		// Play order
 		$id('banterPlayMode').addEventListener('change', function (ev) {

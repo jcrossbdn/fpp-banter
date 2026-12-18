@@ -68,8 +68,8 @@
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <label class="visually-hidden" for="banterListName">List name</label>
                                 <input type="text" class="form-control form-control-lg flex-grow-1 banter-name-input" id="banterListName" maxlength="40">
-                                <div class="form-check form-switch m-0">
-                                    <input class="form-check-input" type="checkbox" role="switch" id="banterListEnabled">
+                                <div class="form-check m-0">
+                                    <input class="form-check-input" type="checkbox" id="banterListEnabled">
                                     <label class="form-check-label" for="banterListEnabled">On</label>
                                 </div>
                                 <button type="button" class="btn btn-outline-danger" id="banterDeleteList"><i class="fas fa-trash"></i> Delete list</button>
@@ -106,10 +106,10 @@
                             </div>
 
                             <div class="d-flex flex-wrap gap-2 mb-2">
-                                <button type="button" class="btn btn-success btn-sm" data-bs-toggle="collapse" data-bs-target="#banterAddWrap" aria-expanded="false" aria-controls="banterAddWrap"><i class="fas fa-plus"></i> Add an item</button>
-                                <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="collapse" data-bs-target="#banterImportWrap" aria-expanded="false" aria-controls="banterImportWrap"><i class="fas fa-file-import"></i> Import sequences by name</button>
+                                <button type="button" class="btn btn-success btn-sm" id="banterAddToggle" aria-expanded="false" aria-controls="banterAddWrap"><i class="fas fa-plus"></i> Add an item</button>
+                                <button type="button" class="btn btn-outline-success btn-sm" id="banterImportToggle" aria-expanded="false" aria-controls="banterImportWrap"><i class="fas fa-file-import"></i> Import sequences by name</button>
                             </div>
-                            <div class="collapse" id="banterAddWrap">
+                            <div class="d-none" id="banterAddWrap">
                                 <form id="banterAddItemForm" class="border rounded p-3 mb-3" autocomplete="off">
                                     <div class="fw-semibold mb-2">Add an item</div>
                                     <div class="row g-2">
@@ -148,7 +148,7 @@
                                     </div>
                                 </form>
                             </div>
-                            <div class="collapse" id="banterImportWrap">
+                            <div class="d-none" id="banterImportWrap">
                                 <form id="banterImportForm" class="border rounded p-3 mb-3" autocomplete="off">
                                     <div class="fw-semibold mb-2">Import sequences by name</div>
                                     <label class="form-label" for="banterImportPattern">Name pattern</label>

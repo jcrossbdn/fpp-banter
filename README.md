@@ -66,8 +66,8 @@ Each list has a **Play order**:
 
 ### Turning things off
 
-- Switch **On** off next to an item to rest it without deleting it. It sits out until you switch it back on.
-- Turn a whole list **Off** with the switch at the top of the list. A playlist that asks for a list that is off, or empty, just carries straight on to its next entry.
+- Untick **On** next to an item to rest it without deleting it. It sits out until you tick it again.
+- Turn a whole list off by unticking **On** at the top of the list. A playlist that asks for a list that is off, or empty, just carries straight on to its next entry.
 
 ### Importing many sequences at once
 

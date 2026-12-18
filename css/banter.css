@@ -180,3 +180,33 @@
 #banterApp .banter-perhour {
     width: 5rem;
 }
+
+/*
+ * FPP's theme pads every checkbox (the large green ticks), which is taller than
+ * Bootstrap's floated .form-check layout expects: the floats then stack and each
+ * row steps further right. Lay tick-box rows out with flex instead, so they line
+ * up whatever size the theme makes the box. FPP's own look is kept.
+ */
+#banterApp .form-check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-left: 0;
+    min-height: 0;
+    clear: both;
+}
+
+#banterApp .form-check .form-check-input {
+    float: none;
+    margin: 0;
+    flex-shrink: 0;
+}
+
+#banterApp .form-check .form-check-label {
+    margin: 0;
+}
+
+#banterApp .form-check.d-inline-block {
+    display: inline-flex;
+}
+
