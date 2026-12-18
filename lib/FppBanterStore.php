@@ -100,6 +100,55 @@ class FppBanterStore
         return @rename($tmp, $path);
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Show days and date windows                                          */
+    /* ------------------------------------------------------------------ */
+
+    const DEFAULT_NIGHT_ENDS_HOUR = 4;
+
+    public static function defaultSettings()
+    {
+        return array('nightEndsHour' => self::DEFAULT_NIGHT_ENDS_HOUR);
+    }
+
+    /**
+     * The calendar day a show night belongs to, as "MM-DD". Until
+     * nightEndsHour (default 4 AM) a time still counts as the evening before,
+     * so a Christmas Eve show that runs past midnight is still Dec 24.
+     * PHP's time zone is FPP's own (config.php sets it from FPP's TimeZone).
+     */
+    public static function showDay($settings, $ts = null)
+    {
+        $hour = (int) ($settings['nightEndsHour'] ?? self::DEFAULT_NIGHT_ENDS_HOUR);
+        $ts = ($ts === null) ? time() : $ts;
+        return date('m-d', $ts - $hour * 3600);
+    }
+
+    /** "MM-DD" with a real month and day (Feb 29 allowed), or ''. */
+    private static function cleanMonthDay($v)
+    {
+        if (!is_string($v) || !preg_match('/^(\d{2})-(\d{2})$/', $v, $m)) {
+            return '';
+        }
+        $month = (int) $m[1];
+        $day = (int) $m[2];
+        return ($month >= 1 && $month <= 12 && checkdate($month, $day, 2024)) ? $v : '';
+    }
+
+    /** Whether an item may play on show day $md. A window may wrap the new year (Dec 26 - Jan 5). */
+    public static function inSeason($item, $md)
+    {
+        if (empty($item['dates'])) {
+            return true;
+        }
+        $from = $item['dates']['from'];
+        $to = $item['dates']['to'];
+        if ($from <= $to) {
+            return $md >= $from && $md <= $to;
+        }
+        return $md >= $from || $md <= $to;
+    }
+
     /** UTF-8 safe truncate; mbstring is not guaranteed on every image. */
     private static function cut($text, $max)
     {
@@ -155,6 +204,7 @@ class FppBanterStore
         if (!isset($doc['lists']) || !is_array($doc['lists'])) {
             $doc['lists'] = array();
         }
+        $doc['settings'] = self::normalizeSettings($doc['settings'] ?? null);
         return $doc;
     }
 
@@ -234,7 +284,16 @@ class FppBanterStore
                 'items' => $items,
             );
         }
-        return array('version' => 1, 'lists' => $out);
+        return array('version' => 1, 'settings' => self::normalizeSettings($in['settings'] ?? null), 'lists' => $out);
+    }
+
+    private static function normalizeSettings($in)
+    {
+        $s = self::defaultSettings();
+        if (is_array($in) && isset($in['nightEndsHour'])) {
+            $s['nightEndsHour'] = max(0, min(12, (int) $in['nightEndsHour']));
+        }
+        return $s;
     }
 
     private static function normalizeItem($it, &$ids, &$err)
@@ -279,6 +338,27 @@ class FppBanterStore
         $label = trim((string) ($it['label'] ?? ''));
         $item['label'] = self::cut($label !== '' ? $label : $default, 80);
 
+        // Optional neighbour rules: only play right after / right before this sequence.
+        foreach (array('after', 'before') as $rule) {
+            $seq = self::cleanFile($it[$rule] ?? '');
+            if ($seq !== '' && !preg_match('/\.(fseq|eseq)$/i', $seq)) {
+                $seq .= '.fseq';
+            }
+            $item[$rule] = $seq;
+        }
+
+        // Optional yearly window: {"from": "MM-DD", "to": "MM-DD"} (both ends included).
+        $item['dates'] = null;
+        if (!empty($it['dates']) && is_array($it['dates'])) {
+            $from = self::cleanMonthDay($it['dates']['from'] ?? '');
+            $to = self::cleanMonthDay($it['dates']['to'] ?? '');
+            if ($from === '' || $to === '') {
+                $err = '"' . $item['label'] . '" has an invalid date window.';
+                return null;
+            }
+            $item['dates'] = array('from' => $from, 'to' => $to);
+        }
+
         $id = self::cleanId($it['id'] ?? '');
         if ($id === '' || isset($ids[$id])) {
             $id = self::newId('i');
@@ -290,6 +370,9 @@ class FppBanterStore
 
     public function saveLists($in, &$err)
     {
+        if (is_array($in) && !isset($in['settings'])) {
+            $in['settings'] = $this->getLists()['settings'];
+        }
         $doc = self::normalizeLists($in, $err);
         if ($doc === null) {
             return null;
@@ -331,12 +414,15 @@ class FppBanterStore
             $itemLast[$h['i']] = $h['t'];
             $listCounts[$h['l']] = ($listCounts[$h['l']] ?? 0) + 1;
         }
+        $today = self::showDay($doc['settings']);
         $meta = array();
+        $itemInSeason = array();
         foreach ($doc['lists'] as $l) {
             $bag = $state['bags'][$l['id']] ?? null;
             $enabledIds = array();
             foreach ($l['items'] as $it) {
-                if ($it['enabled']) {
+                $itemInSeason[$it['id']] = self::inSeason($it, $today);
+                if ($it['enabled'] && $itemInSeason[$it['id']]) {
                     $enabledIds[$it['id']] = true;
                 }
             }
@@ -362,8 +448,11 @@ class FppBanterStore
             );
         }
         return array(
+            'settings' => $doc['settings'],
+            'today' => $today,
+            'itemInSeason' => $itemInSeason,
             'lists' => $doc['lists'],
-            'meta' => $meta,
+            'meta' => (object) $meta,
             'itemPlays' => $itemCounts,
             'itemLast' => $itemLast,
         );
@@ -396,6 +485,126 @@ class FppBanterStore
     }
 
     /* ------------------------------------------------------------------ */
+    /* "Only after / only before a sequence" rules                         */
+    /* ------------------------------------------------------------------ */
+
+    /** A sequence name in comparable form: lower case, no .fseq / .eseq. */
+    public static function seqKey($name)
+    {
+        return strtolower(preg_replace('/\.(fseq|eseq)$/i', '', trim((string) $name)));
+    }
+
+    public static function hasRule($item)
+    {
+        return ($item['after'] ?? '') !== '' || ($item['before'] ?? '') !== '';
+    }
+
+    /** Does the item's rule hold here? Items with a rule never play when the spot is unknown. */
+    public static function rulesMatch($item, $ctx)
+    {
+        if (!self::hasRule($item)) {
+            return true;
+        }
+        if ($ctx === null) {
+            return false;
+        }
+        if (($item['after'] ?? '') !== '' && self::seqKey($item['after']) !== $ctx['prev']) {
+            return false;
+        }
+        if (($item['before'] ?? '') !== '' && self::seqKey($item['before']) !== $ctx['next']) {
+            return false;
+        }
+        return true;
+    }
+
+    private static function fetchLocalJson($path)
+    {
+        $ctx = stream_context_create(array('http' => array('timeout' => 3, 'ignore_errors' => true)));
+        $raw = @file_get_contents('http://127.0.0.1' . $path, false, $ctx);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        return is_array($data) ? $data : null;
+    }
+
+    /**
+     * The sequences on either side of the Dynamic entry FPP is starting right
+     * now, in the order FPP really plays them (a shuffled playlist included).
+     * Read from fppd's own API: /api/fppd/status for the position and
+     * /api/fppd/playlist/config for the running playlist. fppd fetches a
+     * Dynamic URL in the background, so asking it questions here is safe.
+     *
+     * Returns array('prev' => key|null, 'next' => key|null, 'playlist' => name),
+     * or null when the spot can't be worked out.
+     */
+    public function playlistContext()
+    {
+        $status = self::fetchLocalJson('/api/fppd/status');
+        $config = self::fetchLocalJson('/api/fppd/playlist/config');
+        if (!$status || !$config || !isset($status['current_playlist']['index'])) {
+            return null;
+        }
+        $flat = array();
+        foreach (array('leadIn', 'mainPlaylist', 'leadOut') as $section) {
+            foreach ((isset($config[$section]) && is_array($config[$section])) ? $config[$section] : array() as $e) {
+                $flat[] = is_array($e) ? $e : array();
+            }
+        }
+        $pos = (int) $status['current_playlist']['index'] - 1;
+        if ($pos < 0 || $pos >= count($flat)) {
+            return null;
+        }
+        $cur = $flat[$pos];
+        if (($cur['type'] ?? '') !== 'dynamic'
+            || (isset($cur['url']) && stripos((string) $cur['url'], 'fpp-banter') === false)) {
+            return null;
+        }
+        $mainStart = isset($config['leadIn']) && is_array($config['leadIn']) ? count($config['leadIn']) : 0;
+        $mainEnd = $mainStart + (isset($config['mainPlaylist']) && is_array($config['mainPlaylist']) ? count($config['mainPlaylist']) : 0) - 1;
+        // A repeating, unshuffled playlist wraps round: the first song follows the last.
+        $wraps = !empty($config['repeat']) && empty($config['random']) && $pos >= $mainStart && $pos <= $mainEnd;
+        return array(
+            'prev' => self::neighbour($flat, $pos, -1, $mainStart, $mainEnd, $wraps),
+            'next' => self::neighbour($flat, $pos, 1, $mainStart, $mainEnd, $wraps),
+            'playlist' => (string) ($config['name'] ?? ''),
+        );
+    }
+
+    /**
+     * Nearest sequence in one direction. Steps that aren't a show item
+     * (pauses, commands, scripts, other Dynamic entries...) are looked past;
+     * a media-only song or a sub-playlist ends the search with "no sequence".
+     */
+    private static function neighbour($flat, $pos, $dir, $mainStart, $mainEnd, $wraps)
+    {
+        $n = count($flat);
+        $i = $pos;
+        for ($steps = 1; $steps < $n; $steps++) {
+            $i += $dir;
+            if ($wraps) {
+                if ($i > $mainEnd) {
+                    $i = $mainStart;
+                } elseif ($i < $mainStart) {
+                    $i = $mainEnd;
+                }
+            }
+            if ($i < 0 || $i >= $n || $i === $pos) {
+                return null;
+            }
+            $e = $flat[$i];
+            if (isset($e['enabled']) && !$e['enabled']) {
+                continue;
+            }
+            $type = $e['type'] ?? '';
+            if (($type === 'sequence' || $type === 'both') && !empty($e['sequenceName'])) {
+                return self::seqKey($e['sequenceName']);
+            }
+            if ($type === 'media' || $type === 'playlist') {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Picking                                                             */
     /* ------------------------------------------------------------------ */
 
@@ -417,34 +626,86 @@ class FppBanterStore
             if (!$list['enabled']) {
                 return array('status' => 'disabled', 'list' => $list);
             }
+            $today = self::showDay($doc['settings']);
             $enabled = array();
+            $anyOn = false;
             foreach ($list['items'] as $it) {
                 if ($it['enabled']) {
-                    $enabled[$it['id']] = $it;
+                    $anyOn = true;
+                    if (self::inSeason($it, $today)) {
+                        $enabled[$it['id']] = $it;
+                    }
                 }
             }
             if (!count($enabled)) {
-                return array('status' => 'empty', 'list' => $list);
+                return array('status' => $anyOn ? 'nothing in season today' : 'empty', 'list' => $list);
             }
 
             $state = $this->readJson('state.json', array('bags' => array()));
             $bag = $state['bags'][$list['id']] ?? array();
             $bag = $this->reconcileBag($bag, array_keys($enabled));
 
+            // Only look at the running playlist when some item has a before/after rule.
+            $ctx = null;
+            foreach ($enabled as $it) {
+                if (self::hasRule($it)) {
+                    if ($via === 'playlist') {
+                        $ctx = $this->playlistContext();
+                        if ($ctx === null) {
+                            self::log('List "' . $list['name'] . '": could not tell which sequences are either side, so items with before/after rules sit this one out');
+                        }
+                    }
+                    break;
+                }
+            }
+
             $chosen = null;
             $entries = null;
-            $tries = count($enabled);
-            while ($tries-- > 0) {
+            $failed = array();
+            $freshCycle = false;
+            $guard = 2 * count($enabled) + 2;
+            while ($guard-- > 0) {
                 if (!count($bag['remaining'])) {
                     $bag = $this->newCycle(array_keys($enabled), $bag['lastItemId'] ?? null);
+                    $freshCycle = true;
                 }
-                $itemId = array_shift($bag['remaining']);
-                $item = $enabled[$itemId];
+                $cands = array();
+                foreach ($bag['remaining'] as $iid) {
+                    if (!isset($failed[$iid]) && self::rulesMatch($enabled[$iid], $ctx)) {
+                        $cands[] = $iid;
+                    }
+                }
+                if (!count($cands)) {
+                    // What's left this round only fits other spots: start a new round.
+                    if ($freshCycle) {
+                        break;
+                    }
+                    $bag = $this->newCycle(array_keys($enabled), $bag['lastItemId'] ?? null);
+                    $freshCycle = true;
+                    continue;
+                }
+                // A bit written for this exact spot (its rule matched) goes first.
+                $pickId = null;
+                foreach ($cands as $iid) {
+                    if (self::hasRule($enabled[$iid])) {
+                        $pickId = $iid;
+                        break;
+                    }
+                }
+                if ($pickId === null) {
+                    $pickId = $cands[0];
+                    if ($pickId === ($bag['lastItemId'] ?? null) && count($cands) > 1) {
+                        $pickId = $cands[1];
+                    }
+                }
+                $bag['remaining'] = array_values(array_diff($bag['remaining'], array($pickId)));
+                $item = $enabled[$pickId];
                 $entries = $this->buildEntries($list, $item, $via);
                 if ($entries) {
                     $chosen = $item;
                     break;
                 }
+                $failed[$pickId] = true;
                 self::log('List "' . $list['name'] . '": skipped "' . $item['label'] . '" (nothing playable in it)');
             }
 
@@ -466,7 +727,7 @@ class FppBanterStore
             $this->writeJson('state.json', $state);
 
             if (!$chosen) {
-                return array('status' => 'unplayable', 'list' => $list);
+                return array('status' => count($failed) ? 'unplayable' : 'no item fits this spot', 'list' => $list);
             }
             return array('status' => 'ok', 'list' => $list, 'item' => $chosen, 'entries' => $entries);
         } finally {

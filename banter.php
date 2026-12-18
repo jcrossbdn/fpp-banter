@@ -48,6 +48,11 @@
                             </form>
                             <div class="form-text">Letters, numbers, spaces, dots, dashes and underscores.</div>
                         </div>
+                        <div class="card-body border-top">
+                            <label class="form-label fw-semibold" for="banterNightEnds">A show night ends at</label>
+                            <select class="form-select" id="banterNightEnds"></select>
+                            <div class="form-text">For date windows: until this time, it still counts as the evening before. A Christmas Eve show running past midnight is still Dec 24. Today counts as <strong id="banterToday">-</strong>.</div>
+                        </div>
                     </div>
                 </div>
 
@@ -132,12 +137,44 @@
                                         <div class="form-text">All of its steps play as one bit. Nested Dynamic entries inside it are skipped.</div>
                                     </div>
                                     <div class="col-12 col-md-7 offset-md-5">
+                                        <div class="small fw-semibold mb-1">When can it play? <span class="fw-normal text-body-secondary">(optional)</span></div>
+                                        <div id="banterItemRules"></div>
+                                    </div>
+                                    <div class="col-12 col-md-7 offset-md-5">
                                         <label class="form-label" for="banterItemLabel">Name <span class="text-body-secondary small">(optional)</span></label>
                                         <input type="text" class="form-control" id="banterItemLabel" maxlength="80" placeholder="Defaults to the file name">
                                     </div>
                                     <div class="col-12 text-end">
                                         <button type="submit" class="btn btn-success"><i class="fas fa-plus"></i> Add item</button>
                                     </div>
+                                </div>
+                            </form>
+
+                            <form id="banterImportForm" class="border rounded p-3 mb-3" autocomplete="off">
+                                <div class="fw-semibold mb-2">Import sequences by name</div>
+                                <label class="form-label" for="banterImportPattern">Name pattern</label>
+                                <input type="text" class="form-control" id="banterImportPattern" placeholder="Joke*, *knock*, !*test*">
+                                <div class="form-text">
+                                    <code>*</code> means any characters and <code>?</code> one character. Separate patterns with commas; start one with <code>!</code> to leave those out. A pattern without <code>*</code> or <code>?</code> matches anywhere in the name. Capitals don't matter.
+                                </div>
+                                <div class="d-flex flex-wrap gap-3 mt-2">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="banterImportMedia" checked>
+                                        <label class="form-check-label" for="banterImportMedia">Use each sequence's own media file</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="banterImportSkipExisting" checked>
+                                        <label class="form-check-label" for="banterImportSkipExisting">Leave out sequences already in this list</label>
+                                    </div>
+                                </div>
+                                <div class="small text-body-secondary mt-2" id="banterImportInfo" aria-live="polite"></div>
+                                <div class="form-check mt-1 d-none" id="banterImportAllWrap">
+                                    <input class="form-check-input" type="checkbox" id="banterImportAll" checked>
+                                    <label class="form-check-label small" for="banterImportAll">Select all</label>
+                                </div>
+                                <div class="banter-import-list border rounded p-2 mt-1 d-none" id="banterImportMatches"></div>
+                                <div class="text-end mt-2">
+                                    <button type="submit" class="btn btn-success" id="banterImportGo" disabled>Import</button>
                                 </div>
                             </form>
 

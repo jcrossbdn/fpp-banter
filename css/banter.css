@@ -105,3 +105,15 @@
     background-color: var(--bs-body-bg);
     color: var(--bs-body-color);
 }
+
+/* Month / day pickers for date windows */
+#banterApp .banter-md .form-select {
+    width: auto;
+    min-width: 4.75rem;
+}
+
+/* Pattern import: matching sequences */
+#banterApp .banter-import-list {
+    max-height: 16rem;
+    overflow-y: auto;
+}
