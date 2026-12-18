@@ -19,7 +19,10 @@
 		itemInSeason: {},
 		settings: { nightEndsHour: 4 },
 		today: '',
-		rulesOpenFor: null,
+		editOpenFor: null,
+		selected: {},
+		sort: { key: 'pos', dir: 1 },
+		filter: { text: '', type: '', state: '' },
 		selectedId: null,
 		sequences: [],
 		media: [],
@@ -270,123 +273,122 @@
 		return (n < 10 ? '0' : '') + n;
 	}
 
-	// Month + day selects for one end of a window. 2024 is a leap year, so Feb 29 is offered.
+	// Month + day selects for one end of a window, empty until chosen.
+	// 2024 is a leap year, so Feb 29 is offered.
 	function monthDayPicker (idBase, md, labelText) {
-		var parts = (md || '12-01').split('-');
+		var parts = md ? md.split('-') : ['', ''];
 		var month = el('select', { class: 'form-select form-select-sm', id: idBase + 'M', 'aria-label': labelText + ' month' });
 		var day = el('select', { class: 'form-select form-select-sm', id: idBase + 'D', 'aria-label': labelText + ' day' });
+		month.appendChild(el('option', { value: '', text: 'Month' }));
 		for (var m = 1; m <= 12; m++) month.appendChild(el('option', { value: pad2(m), text: monthName(m) }));
 		month.value = parts[0];
 		function fillDays (keep) {
-			var max = new Date(2024, parseInt(month.value, 10), 0).getDate();
 			day.innerHTML = '';
+			day.appendChild(el('option', { value: '', text: 'Day' }));
+			if (!month.value) {
+				day.disabled = true;
+				return;
+			}
+			day.disabled = false;
+			var max = new Date(2024, parseInt(month.value, 10), 0).getDate();
 			for (var d = 1; d <= max; d++) day.appendChild(el('option', { value: pad2(d), text: String(d) }));
-			day.value = (parseInt(keep, 10) <= max) ? keep : pad2(max);
+			day.value = (keep && parseInt(keep, 10) <= max) ? keep : (keep ? pad2(max) : '');
 		}
 		fillDays(parts[1]);
 		month.addEventListener('change', function () { fillDays(day.value); });
 		return {
 			node: el('span', { class: 'd-inline-flex gap-1 banter-md' }, [month, day]),
-			get: function () { return month.value + '-' + day.value; }
+			get: function () { return (month.value && day.value) ? month.value + '-' + day.value : ''; }
 		};
 	}
 
 	function dateWindowPicker (idBase, dates) {
-		var from = monthDayPicker(idBase + 'From', dates ? dates.from : '12-01', 'From');
-		var to = monthDayPicker(idBase + 'To', dates ? dates.to : '12-24', 'To');
+		var from = monthDayPicker(idBase + 'From', dates ? dates.from : '', 'From');
+		var to = monthDayPicker(idBase + 'To', dates ? dates.to : '', 'To');
 		return {
 			node: el('div', { class: 'd-flex flex-wrap align-items-center gap-2' }, [
 				el('span', { text: 'From' }), from.node, el('span', { text: 'to' }), to.node,
-				el('span', { class: 'small text-body-secondary', text: '(both days included)' })
+				el('span', { class: 'small text-body-secondary', text: '(both days included, every year)' })
 			]),
 			get: function () { return { from: from.get(), to: to.get() }; }
 		};
 	}
 
-    function bareSeq (name) {
-        return String(name || '').replace(/\.(fseq|eseq)$/i, '');
-    }
+	function bareSeq (name) {
+		return String(name || '').replace(/\.(fseq|eseq)$/i, '');
+	}
 
-    // "(any sequence)" plus every sequence FPP has; keeps a saved one that has since gone missing.
-    function sequenceRuleSelect (id, current, label) {
-        var sel = el('select', { class: 'form-select form-select-sm', id: id, 'aria-label': label });
-        sel.appendChild(el('option', { value: '', text: '(any sequence)' }));
-        var cur = bareSeq(current);
-        var names = state.sequences.slice();
-        if (cur && names.indexOf(cur) < 0) names.unshift(cur);
-        names.forEach(function (n) {
-            sel.appendChild(el('option', { value: n, text: n + (state.sequences.indexOf(n) < 0 ? ' (missing)' : '') }));
-        });
-        sel.value = cur;
-        return sel;
-    }
+	function sequenceRuleSelect (id, current, label) {
+		var sel = el('select', { class: 'form-select form-select-sm', id: id, 'aria-label': label });
+		sel.appendChild(el('option', { value: '', text: 'Choose a sequence…' }));
+		var cur = bareSeq(current);
+		var names = state.sequences.slice();
+		if (cur && names.indexOf(cur) < 0) names.unshift(cur);
+		names.forEach(function (n) {
+			sel.appendChild(el('option', { value: n, text: n + (state.sequences.indexOf(n) < 0 ? ' (missing)' : '') }));
+		});
+		sel.value = cur;
+		return sel;
+	}
 
-    // Dates + "only after" + "only before": used in the item table and the Add form.
-    function rulesFields (idBase, it) {
-        it = it || {};
-        var datesOn = el('input', { class: 'form-check-input', type: 'checkbox', id: idBase + 'DatesOn', checked: it.dates ? true : null });
-        var picker = dateWindowPicker(idBase + 'Dates', it.dates);
-        var pickerBox = el('div', { class: 'mt-2' + (it.dates ? '' : ' d-none') }, [picker.node]);
-        datesOn.addEventListener('change', function () { pickerBox.classList.toggle('d-none', !datesOn.checked); });
-        var after = sequenceRuleSelect(idBase + 'After', it.after, 'Only play right after');
-        var before = sequenceRuleSelect(idBase + 'Before', it.before, 'Only play right before');
-        var node = el('div', { class: 'banter-rules' }, [
-            el('div', { class: 'form-check' }, [
-                datesOn,
-                el('label', { class: 'form-check-label', for: idBase + 'DatesOn', text: 'Only on certain dates (every year)' })
-            ]),
-            pickerBox,
-            el('div', { class: 'row g-2 mt-1' }, [
-                el('div', { class: 'col-12 col-md-6' }, [
-                    el('label', { class: 'form-label small mb-1', for: idBase + 'After', text: 'Only right after' }), after
-                ]),
-                el('div', { class: 'col-12 col-md-6' }, [
-                    el('label', { class: 'form-label small mb-1', for: idBase + 'Before', text: 'Only right before' }), before
-                ])
-            ])
-        ]);
-        return {
-            node: node,
-            get: function () {
-                return {
-                    dates: datesOn.checked ? picker.get() : null,
-                    after: after.value,
-                    before: before.value
-                };
-            }
-        };
-    }
+	// "When can it play?": three optional rules. Nothing shows until a rule is
+	// ticked, and a ticked rule starts empty and must be filled in to save.
+	function rulesFields (idBase, it) {
+		it = it || {};
+		function rule (key, labelText, body, on) {
+			var box = el('input', { class: 'form-check-input', type: 'checkbox', id: idBase + key + 'On', checked: on ? true : null });
+			var wrap = el('div', { class: 'ms-4 mt-1 mb-2' + (on ? '' : ' d-none') }, [body]);
+			box.addEventListener('change', function () { wrap.classList.toggle('d-none', !box.checked); });
+			return {
+				box: box,
+				node: el('div', {}, [
+					el('div', { class: 'form-check' }, [box, el('label', { class: 'form-check-label', for: idBase + key + 'On', text: labelText })]),
+					wrap
+				])
+			};
+		}
+		var picker = dateWindowPicker(idBase + 'Dates', it.dates);
+		var after = sequenceRuleSelect(idBase + 'After', it.after, 'Only right after this sequence');
+		var before = sequenceRuleSelect(idBase + 'Before', it.before, 'Only right before this sequence');
+		var rDates = rule('Dates', 'Only on certain dates', picker.node, !!it.dates);
+		var rAfter = rule('After', 'Only right after a sequence', after, !!it.after);
+		var rBefore = rule('Before', 'Only right before a sequence', before, !!it.before);
+		var perHour = el('input', { type: 'number', class: 'form-control form-control-sm banter-perhour', id: idBase + 'PerHour',
+			min: '1', max: '60', step: '1', inputmode: 'numeric', value: it.perHour ? String(it.perHour) : '', 'aria-label': 'Times per hour' });
+		var rPerHour = rule('PerHour', 'Make sure it plays a number of times per hour', el('div', {}, [
+			el('div', { class: 'd-flex align-items-center gap-2' }, [el('span', { text: 'At least' }), perHour, el('span', { text: 'times per hour' })]),
+			el('div', { class: 'form-text', text: 'It plays on its own timer, about every 60 ÷ that number minutes, at the next Banter spot, instead of in the normal shuffle or order.' })
+		]), !!it.perHour);
+		return {
+			node: el('div', { class: 'banter-rules' }, [rDates.node, rAfter.node, rBefore.node, rPerHour.node]),
+			get: function () {
+				var out = { dates: null, after: '', before: '', perHour: 0, error: '' };
+				if (rDates.box.checked) {
+					var d = picker.get();
+					if (!d.from || !d.to) out.error = 'Pick both dates, or untick "Only on certain dates".';
+					else out.dates = d;
+				}
+				if (rAfter.box.checked) {
+					if (!after.value) out.error = out.error || 'Choose the sequence it plays after, or untick that rule.';
+					else out.after = after.value;
+				}
+				if (rBefore.box.checked) {
+					if (!before.value) out.error = out.error || 'Choose the sequence it plays before, or untick that rule.';
+					else out.before = before.value;
+				}
+				if (rPerHour.box.checked) {
+					var n = perHour.value.trim();
+					if (!/^\d+$/.test(n) || +n < 1 || +n > 60) out.error = out.error || 'Times per hour must be a whole number from 1 to 60, or untick that rule.';
+					else out.perHour = +n;
+				}
+				return out;
+			}
+		};
+	}
 
-    function rulesEditorRow (it, idx) {
-        var fields = rulesFields('banterRules' + it.id, it);
-        var close = function () { state.rulesOpenFor = null; renderEditor(); };
-        return el('tr', { class: 'banter-rules-row' }, [
-            el('td', { colspan: '5' }, [
-                el('div', { class: 'border rounded p-2' }, [
-                    el('div', { class: 'small fw-semibold mb-2', text: 'When can "' + it.label + '" play?' }),
-                    fields.node,
-                    el('div', { class: 'd-flex flex-wrap gap-2 mt-2' }, [
-                        el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Save', onclick: function () {
-                            var r = fields.get();
-                            state.rulesOpenFor = null;
-                            save(function (doc) {
-                                return withList(doc, function (dl) {
-                                    dl.items[idx].dates = r.dates;
-                                    dl.items[idx].after = r.after;
-                                    dl.items[idx].before = r.before;
-                                });
-                            }, 'Saved');
-                        } }),
-                        el('button', { type: 'button', class: 'btn btn-link btn-sm', text: 'Cancel', onclick: close })
-                    ])
-                ])
-            ])
-        ]);
-    }
-
-    function hasRules (it) {
-        return !!(it.dates || it.after || it.before);
-    }
+	function hasRules (it) {
+		return !!(it.dates || it.after || it.before || it.perHour);
+	}
 
 	function renderSettings () {
 		var sel = $id('banterNightEnds');
@@ -407,7 +409,6 @@
 		renderNav();
 		renderEditor();
 		previewImport();
-		renderStatsListPicker();
 	}
 
 	function renderNav () {
@@ -420,11 +421,18 @@
 		state.lists.forEach(function (l) {
 			var meta = state.meta[l.id] || {};
 			var active = l.id === state.selectedId;
-			var btn = el('button', {
+			nav.appendChild(el('button', {
 				type: 'button',
 				class: 'list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2' + (active ? ' active' : ''),
 				'aria-current': active ? 'true' : null,
-				onclick: function () { state.selectedId = l.id; renderLists(); }
+				onclick: function () {
+					if (state.selectedId !== l.id) {
+						state.selected = {};
+						state.editOpenFor = null;
+					}
+					state.selectedId = l.id;
+					renderLists();
+				}
 			}, [
 				el('span', { class: 'text-truncate' }, [
 					el('span', { class: 'fw-semibold', text: l.name }),
@@ -432,8 +440,107 @@
 				]),
 				el('span', { class: 'small text-nowrap' + (active ? '' : ' text-body-secondary'),
 					text: l.items.length + (l.items.length === 1 ? ' item' : ' items') + ' · ' + (meta.plays || 0) + ' plays' })
-			]);
-			nav.appendChild(btn);
+			]));
+		});
+	}
+
+	function canPlayToday (it) {
+		return it.enabled && state.itemInSeason[it.id] !== false;
+	}
+
+	function renderPlayInfo (l) {
+		var meta = state.meta[l.id] || {};
+		var onCount = l.items.filter(function (i) { return i.enabled; }).length;
+		var playable = l.items.filter(canPlayToday).length;
+		var resting = onCount - playable;
+		var order = l.playMode === 'order';
+		var info = $id('banterShuffleInfo');
+		var btn = $id('banterReshuffle');
+		btn.lastChild.textContent = order ? ' Back to the top' : ' Start a new shuffle';
+		$id('banterPlayMode').value = order ? 'order' : 'shuffle';
+		var restNote = (resting ? ' ' + resting + (resting === 1 ? ' item is outside its dates' : ' items are outside their dates') + ' today.' : '') +
+			(meta.timed ? ' ' + meta.timed + (meta.timed === 1 ? ' item plays' : ' items play') + ' on a times-per-hour timer.' : '');
+		if (!l.enabled) {
+			info.textContent = 'This list is off: a playlist that asks for it carries straight on.';
+		} else if (!onCount) {
+			info.textContent = 'Nothing to play yet.';
+		} else if (!playable) {
+			info.textContent = 'No item is within its dates today: a playlist that asks for this list carries straight on.';
+		} else if (order) {
+			var next = null;
+			l.items.forEach(function (i) { if (i.id === meta.nextInOrder) next = i; });
+			info.textContent = (next ? 'Next up: ' + next.label + '.' : '') + restNote;
+		} else {
+			var inRound = playable - (meta.timed || 0);
+			var left = meta.remaining || inRound;
+			info.textContent = left + ' of ' + inRound + ' still to play before the list reshuffles.' + restNote;
+		}
+	}
+
+	/* ---- the items table: filter, sort, select, edit, reorder ---- */
+
+	function itemWhenText (it) {
+		var parts = [];
+		if (it.dates) parts.push(fmtWindow(it.dates));
+		if (it.after) parts.push('after ' + bareSeq(it.after));
+		if (it.before) parts.push('before ' + bareSeq(it.before));
+		if (it.perHour) parts.push(it.perHour + '× per hour');
+		return parts.join(', ');
+	}
+
+	function rowsFor (l) {
+		var f = state.filter;
+		var text = f.text.trim().toLowerCase();
+		var rows = l.items.map(function (it, idx) { return { it: it, idx: idx }; }).filter(function (r) {
+			var it = r.it;
+			if (f.type && it.type !== f.type) return false;
+			if (text && (it.label + ' ' + itemDetail(it)).toLowerCase().indexOf(text) < 0) return false;
+			switch (f.state) {
+				case 'on': return it.enabled;
+				case 'off': return !it.enabled;
+				case 'today': return canPlayToday(it);
+				case 'nottoday': return it.enabled && state.itemInSeason[it.id] === false;
+				case 'rules': return hasRules(it);
+				case 'norules': return !hasRules(it);
+				case 'timed': return !!it.perHour;
+				case 'never': return !state.itemPlays[it.id];
+			}
+			return true;
+		});
+		var key = state.sort.key;
+		var dir = state.sort.dir;
+		var val = function (r) {
+			var it = r.it;
+			switch (key) {
+				case 'on': return it.enabled ? 1 : 0;
+				case 'name': return it.label.toLowerCase();
+				case 'type': return it.type;
+				case 'when': return itemWhenText(it).toLowerCase() || '\uffff';
+				case 'plays': return state.itemPlays[it.id] || 0;
+				case 'last': return state.itemLast[it.id] || 0;
+			}
+			return r.idx;
+		};
+		rows.sort(function (a, b) {
+			var x = val(a);
+			var y = val(b);
+			var c = (typeof x === 'string') ? x.localeCompare(y, undefined, { numeric: true }) : x - y;
+			return (c || a.idx - b.idx) * dir;
+		});
+		return rows;
+	}
+
+	function canDrag () {
+		return state.sort.key === 'pos' && state.sort.dir === 1 && !state.filter.text.trim() && !state.filter.type && !state.filter.state;
+	}
+
+	function renderSortHeaders () {
+		document.querySelectorAll('#banterApp .banter-items th[data-sort]').forEach(function (th) {
+			var k = th.getAttribute('data-sort');
+			var on = state.sort.key === k;
+			th.setAttribute('aria-sort', on ? (state.sort.dir === 1 ? 'ascending' : 'descending') : 'none');
+			var ind = th.querySelector('.banter-sort-ind');
+			if (ind) ind.textContent = on ? (state.sort.dir === 1 ? ' ▲' : ' ▼') : '';
 		});
 	}
 
@@ -449,83 +556,219 @@
 		var notes = $id('banterListNotes');
 		if (document.activeElement !== notes) notes.value = l.notes || '';
 		$id('banterListUrl').value = playlistUrl(l.name);
+		renderPlayInfo(l);
+		renderSortHeaders();
 
+		// Drop selections of items that no longer exist.
+		var ids = {};
+		l.items.forEach(function (it) { ids[it.id] = true; });
+		Object.keys(state.selected).forEach(function (k) { if (!ids[k]) delete state.selected[k]; });
+
+		var rows = rowsFor(l);
+		var drag = canDrag();
 		var meta = state.meta[l.id] || {};
-		var onCount = l.items.filter(function (i) { return i.enabled; }).length;
-		var enabledCount = l.items.filter(function (i) { return i.enabled && state.itemInSeason[i.id] !== false; }).length;
-		var resting = onCount - enabledCount;
-		var info = $id('banterShuffleInfo');
-		if (!l.enabled) {
-			info.textContent = 'This list is off: a playlist that asks for it carries straight on.';
-		} else if (!onCount) {
-			info.textContent = 'Nothing to play yet.';
-		} else if (!enabledCount) {
-			info.textContent = 'No item is within its dates today: a playlist that asks for this list carries straight on.';
-		} else {
-			var left = meta.remaining || enabledCount;
-			info.textContent = left + ' of ' + enabledCount + ' still to play before the list reshuffles.' +
-				(resting ? ' ' + resting + (resting === 1 ? ' item is outside its dates' : ' items are outside their dates') + ' today.' : '');
-		}
-
 		var body = $id('banterItems');
 		body.innerHTML = '';
 		$id('banterNoItems').classList.toggle('d-none', l.items.length > 0);
-		l.items.forEach(function (it, idx) {
+		$id('banterTableWrap').classList.toggle('d-none', l.items.length === 0);
+		$id('banterItemsToolbar').classList.toggle('d-none', l.items.length === 0);
+		$id('banterCount').textContent = rows.length === l.items.length
+			? l.items.length + (l.items.length === 1 ? ' item' : ' items')
+			: 'Showing ' + rows.length + ' of ' + l.items.length + ' items';
+		$id('banterDragHint').classList.toggle('d-none', drag || l.items.length < 2);
+
+		rows.forEach(function (r) {
+			var it = r.it;
+			var idx = r.idx;
+			var today = canPlayToday(it);
 			var isLast = meta.lastItemId === it.id;
-			var label = el('input', {
-				type: 'text', class: 'form-control form-control-sm', maxlength: '80', value: it.label,
-				'aria-label': 'Name of item ' + (idx + 1),
-				onchange: function (ev) {
-					var v = ev.target.value.trim();
-					save(function (doc) { return withList(doc, function (dl) { dl.items[idx].label = v; }); });
-				}
-			});
-			var inSeason = state.itemInSeason[it.id] !== false;
-			var row = el('tr', { class: (it.enabled && inSeason) ? '' : 'banter-off' }, [
-				el('td', { class: 'text-center' }, [
-					el('input', {
-						type: 'checkbox', class: 'form-check-input', checked: it.enabled ? true : null,
-						'aria-label': 'Play ' + it.label,
-						onchange: function (ev) {
-							var on = ev.target.checked;
-							save(function (doc) { return withList(doc, function (dl) { dl.items[idx].enabled = on; }); });
-						}
-					})
+			var isNext = l.playMode === 'order' && meta.nextInOrder === it.id;
+			var row = el('tr', { class: (today ? '' : 'banter-off') + (state.selected[it.id] ? ' table-active' : ''), 'data-id': it.id }, [
+				el('td', {}, [el('input', {
+					type: 'checkbox', class: 'form-check-input', checked: state.selected[it.id] ? true : null,
+					'aria-label': 'Select ' + it.label,
+					onchange: function (ev) {
+						if (ev.target.checked) state.selected[it.id] = true; else delete state.selected[it.id];
+						renderEditor();
+					}
+				})]),
+				el('td', { class: 'text-nowrap text-body-secondary small d-none d-sm-table-cell' }, [
+					drag ? el('span', { class: 'banter-grip me-1', 'aria-hidden': 'true', title: 'Drag to move', text: '⋮⋮' }) : null,
+					String(idx + 1)
 				]),
+				el('td', { class: 'text-center' }, [el('div', { class: 'form-check form-switch d-inline-block m-0' }, [el('input', {
+					type: 'checkbox', role: 'switch', class: 'form-check-input', checked: it.enabled ? true : null,
+					'aria-label': 'Play ' + it.label,
+					onchange: function (ev) {
+						var on = ev.target.checked;
+						save(function (doc) { return withList(doc, function (dl) { dl.items[idx].enabled = on; }); });
+					}
+				})])]),
 				el('td', { class: 'banter-item-cell' }, [
-					label,
-					el('div', { class: 'small text-body-secondary text-break mt-1' }, [
-						el('span', { class: 'badge text-bg-light border me-1', text: typeLabel(it.type) }),
-						itemDetail(it),
+					el('div', { class: 'fw-semibold text-break' }, [
+						it.label,
+						isNext ? el('span', { class: 'badge text-bg-primary ms-1', text: 'next' }) : null,
 						isLast ? el('span', { class: 'badge text-bg-info ms-1', text: 'played last' }) : null
 					]),
-					hasRules(it) ? el('div', { class: 'small mt-1 d-flex flex-wrap align-items-center gap-1' }, [
-						it.dates ? el('span', { class: 'badge border ' + (inSeason ? 'text-bg-light' : 'text-bg-warning'), text: fmtWindow(it.dates) }) : null,
-						(it.dates && !inSeason) ? el('span', { class: 'small text-body-secondary me-1', text: 'not today' }) : null,
-						it.after ? el('span', { class: 'badge text-bg-light border', text: 'after ' + bareSeq(it.after) }) : null,
-						it.before ? el('span', { class: 'badge text-bg-light border', text: 'before ' + bareSeq(it.before) }) : null
-					]) : null
+					el('div', { class: 'small text-body-secondary text-break' }, [itemDetail(it)]),
+					// Type and When move under the name where their columns are hidden.
+					el('div', { class: 'small d-lg-none' }, [
+						el('span', { class: 'badge text-bg-light border me-1', text: typeLabel(it.type) }),
+						el('span', { class: 'd-md-none' }, [itemWhenText(it)])
+					])
 				]),
-				el('td', { class: 'text-nowrap', text: String(state.itemPlays[it.id] || 0) }),
+				el('td', { class: 'd-none d-lg-table-cell' }, [el('span', { class: 'badge text-bg-light border', text: typeLabel(it.type) })]),
+				el('td', { class: 'd-none d-md-table-cell small' }, [
+					it.dates ? el('span', { class: 'badge border me-1 ' + (state.itemInSeason[it.id] !== false ? 'text-bg-light' : 'text-bg-warning'), text: fmtWindow(it.dates) }) : null,
+					it.after ? el('span', { class: 'badge text-bg-light border me-1', text: 'after ' + bareSeq(it.after) }) : null,
+					it.before ? el('span', { class: 'badge text-bg-light border me-1', text: 'before ' + bareSeq(it.before) }) : null,
+					it.perHour ? el('span', { class: 'badge text-bg-light border', text: it.perHour + '× per hour' }) : null
+				]),
+				el('td', { class: 'text-end banter-num', text: String(state.itemPlays[it.id] || 0) }),
 				el('td', { class: 'd-none d-md-table-cell text-nowrap small', title: fmtDateTime(state.itemLast[it.id]), text: fmtAgo(state.itemLast[it.id]) }),
-				el('td', { class: 'text-end text-nowrap' }, [
-					el('button', {
-						type: 'button', class: 'btn btn-sm me-1 ' + (hasRules(it) ? 'btn-outline-primary' : 'btn-outline-secondary'),
-						title: 'When it can play', 'aria-label': 'Choose when ' + it.label + ' can play', 'aria-expanded': state.rulesOpenFor === it.id ? 'true' : 'false',
-						onclick: function () { state.rulesOpenFor = state.rulesOpenFor === it.id ? null : it.id; renderEditor(); }
-					}, [el('i', { class: 'fas fa-calendar-days' }), el('span', { class: 'd-none d-sm-inline ms-1', text: 'When' })]),
-					el('button', {
-						type: 'button', class: 'btn btn-outline-danger btn-sm', title: 'Remove', 'aria-label': 'Remove ' + it.label,
-						onclick: function () {
-							if (!window.confirm('Remove "' + it.label + '" from ' + l.name + '? Its play history is kept.')) return;
-							save(function (doc) { return withList(doc, function (dl) { dl.items.splice(idx, 1); }); }, 'Removed');
-						}
-					}, [el('i', { class: 'fas fa-xmark' })])
-				])
+				el('td', { class: 'text-end' }, [el('button', {
+					type: 'button', class: 'btn btn-sm ' + (state.editOpenFor === it.id ? 'btn-secondary' : 'btn-outline-secondary'),
+					'aria-expanded': state.editOpenFor === it.id ? 'true' : 'false', 'aria-label': 'Edit ' + it.label,
+					onclick: function () { state.editOpenFor = state.editOpenFor === it.id ? null : it.id; renderEditor(); }
+				}, [el('i', { class: 'fas fa-pen' }), el('span', { class: 'd-none d-sm-inline ms-1', text: 'Edit' })])])
 			]);
+			if (drag) wireDrag(row, it.id);
 			body.appendChild(row);
-			if (state.rulesOpenFor === it.id) body.appendChild(rulesEditorRow(it, idx));
+			if (state.editOpenFor === it.id) body.appendChild(editRow(l, it, idx));
 		});
+
+		if (l.items.length && !rows.length) {
+			body.appendChild(el('tr', {}, [el('td', { colspan: '9', class: 'text-body-secondary', text: 'No items match the filter.' })]));
+		}
+
+		// Select-all reflects the rows shown.
+		var shownSel = rows.filter(function (r) { return state.selected[r.it.id]; }).length;
+		var all = $id('banterSelectAll');
+		all.checked = rows.length > 0 && shownSel === rows.length;
+		all.indeterminate = shownSel > 0 && shownSel < rows.length;
+		renderBulkBar();
+	}
+
+	function editRow (l, it, idx) {
+		var name = el('input', { type: 'text', class: 'form-control form-control-sm', id: 'banterEditName', maxlength: '80', value: it.label });
+		var pos = el('input', { type: 'number', class: 'form-control form-control-sm', id: 'banterEditPos', min: '1', max: String(l.items.length), value: String(idx + 1) });
+		var rules = rulesFields('banterEdit' + it.id, it);
+		var close = function () { state.editOpenFor = null; renderEditor(); };
+		return el('tr', { class: 'banter-edit-row' }, [el('td', { colspan: '9' }, [
+			el('div', { class: 'border rounded p-3' }, [
+				el('div', { class: 'row g-2 mb-2' }, [
+					el('div', { class: 'col-12 col-md-8' }, [el('label', { class: 'form-label small mb-1', for: 'banterEditName', text: 'Name' }), name]),
+					el('div', { class: 'col-6 col-md-4' }, [el('label', { class: 'form-label small mb-1', for: 'banterEditPos', text: 'Position (1-' + l.items.length + ')' }), pos])
+				]),
+				el('div', { class: 'small text-body-secondary mb-2', text: typeLabel(it.type) + ': ' + itemDetail(it) }),
+				el('div', { class: 'small fw-semibold mb-1' }, ['When and how often? ', el('span', { class: 'fw-normal text-body-secondary', text: '(leave all unticked for any time)' })]),
+				rules.node,
+				el('div', { class: 'd-flex flex-wrap gap-2 mt-2' }, [
+					el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Save', onclick: function () {
+						var r = rules.get();
+						if (r.error) return toast(r.error, false);
+						var label = name.value.trim();
+						var to = Math.max(1, Math.min(l.items.length, parseInt(pos.value, 10) || idx + 1)) - 1;
+						state.editOpenFor = null;
+						save(function (doc) {
+							return withList(doc, function (dl) {
+								var item = dl.items[idx];
+								item.label = label;
+								item.dates = r.dates;
+								item.after = r.after;
+								item.before = r.before;
+								item.perHour = r.perHour;
+								if (to !== idx) {
+									dl.items.splice(idx, 1);
+									dl.items.splice(to, 0, item);
+								}
+							});
+						}, 'Saved');
+					} }),
+					el('button', { type: 'button', class: 'btn btn-link btn-sm', text: 'Cancel', onclick: close }),
+					el('button', { type: 'button', class: 'btn btn-outline-danger btn-sm ms-auto', text: 'Remove from list', onclick: function () {
+						if (!window.confirm('Remove "' + it.label + '" from ' + l.name + '? Its play history is kept, and the file stays in FPP.')) return;
+						state.editOpenFor = null;
+						save(function (doc) { return withList(doc, function (dl) { dl.items.splice(idx, 1); }); }, 'Removed');
+					} })
+				])
+			])
+		])]);
+	}
+
+	// Drag a row onto another to move it there (only in # order with no filter).
+	var dragId = null;
+	function wireDrag (row, id) {
+		row.setAttribute('draggable', 'true');
+		row.addEventListener('dragstart', function (ev) {
+			dragId = id;
+			row.classList.add('banter-dragging');
+			try { ev.dataTransfer.setData('text/plain', id); ev.dataTransfer.effectAllowed = 'move'; } catch (e) { /* older browsers */ }
+		});
+		row.addEventListener('dragend', function () {
+			dragId = null;
+			row.classList.remove('banter-dragging');
+			document.querySelectorAll('#banterItems .banter-drop-before, #banterItems .banter-drop-after').forEach(function (r) {
+				r.classList.remove('banter-drop-before', 'banter-drop-after');
+			});
+		});
+		row.addEventListener('dragover', function (ev) {
+			if (!dragId || dragId === id) return;
+			ev.preventDefault();
+			var rect = row.getBoundingClientRect();
+			var after = ev.clientY > rect.top + rect.height / 2;
+			row.classList.toggle('banter-drop-after', after);
+			row.classList.toggle('banter-drop-before', !after);
+		});
+		row.addEventListener('dragleave', function () {
+			row.classList.remove('banter-drop-before', 'banter-drop-after');
+		});
+		row.addEventListener('drop', function (ev) {
+			ev.preventDefault();
+			var from = dragId;
+			var after = row.classList.contains('banter-drop-after');
+			row.classList.remove('banter-drop-before', 'banter-drop-after');
+			if (!from || from === id) return;
+			save(function (doc) {
+				return withList(doc, function (dl) {
+					var a = -1;
+					dl.items.forEach(function (x, i) { if (x.id === from) a = i; });
+					if (a < 0) return;
+					var moved = dl.items.splice(a, 1)[0];
+					var b = -1;
+					dl.items.forEach(function (x, i) { if (x.id === id) b = i; });
+					dl.items.splice(after ? b + 1 : b, 0, moved);
+				});
+			});
+		});
+	}
+
+	/* ---- bulk actions on selected items ---- */
+
+	var bulkRules = null;
+	function renderBulkBar () {
+		var n = Object.keys(state.selected).length;
+		$id('banterBulk').classList.toggle('d-none', n === 0);
+		$id('banterBulkCount').textContent = n + ' selected';
+		if (!n) {
+			$id('banterBulkWhen').classList.add('d-none');
+			bulkRules = null;
+		}
+	}
+
+	function bulkApply (fn, msg) {
+		var sel = state.selected;
+		return save(function (doc) {
+			return withList(doc, function (dl) { fn(dl, sel); });
+		}, msg);
+	}
+
+	function openBulkWhen () {
+		var box = $id('banterBulkWhenFields');
+		box.innerHTML = '';
+		bulkRules = rulesFields('banterBulk', null);
+		box.appendChild(bulkRules.node);
+		$id('banterBulkWhen').classList.remove('d-none');
 	}
 
 	function showFieldsForType () {
@@ -557,9 +800,10 @@
 	function addItem (ev) {
 		ev.preventDefault();
 		var type = $id('banterItemType').value;
-		var rules = addRules ? addRules.get() : { dates: null, after: '', before: '' };
+		var rules = addRules ? addRules.get() : { dates: null, after: '', before: '', perHour: 0, error: '' };
+		if (rules.error) return toast(rules.error, false);
 		var item = { type: type, enabled: true, label: $id('banterItemLabel').value.trim(),
-			dates: rules.dates, after: rules.after, before: rules.before };
+			dates: rules.dates, after: rules.after, before: rules.before, perHour: rules.perHour };
 		if (type === 'sequence') {
 			item.sequenceName = $id('banterItemSequence').value;
 			item.mediaName = $id('banterItemMedia').value;
@@ -946,8 +1190,23 @@
 
 	/* ------------------------------------------------------------ wiring */
 
+	// List names are limited to URL-safe characters: spaces become dashes as you
+	// type and anything else is dropped, keeping the cursor where it was.
+	function urlSafeName (input) {
+		input.addEventListener('input', function () {
+			var v = input.value;
+			var clean = v.replace(/\s/g, '-').replace(/[^A-Za-z0-9_.\-]/g, '').replace(/-{2,}/g, '-').substring(0, 40);
+			if (clean === v) return;
+			var pos = input.selectionStart - (v.length - clean.length);
+			input.value = clean;
+			try { input.setSelectionRange(Math.max(0, pos), Math.max(0, pos)); } catch (e) { /* not focused */ }
+		});
+	}
+
 	function init () {
 		if (!$id('banterApp')) return;
+		urlSafeName($id('banterNewListName'));
+		urlSafeName($id('banterListName'));
 
 		$id('banterNewListForm').addEventListener('submit', function (ev) {
 			ev.preventDefault();
@@ -980,7 +1239,7 @@
 			var l = selectedList();
 			if (!l) return;
 			api('POST', API + 'shuffle', { listId: l.id }).then(function () {
-				toast('New shuffle started for ' + l.name);
+				toast(l.playMode === 'order' ? l.name + ' starts from the top again' : 'New shuffle started for ' + l.name);
 				loadLists();
 			}).catch(function (e) { toast(e.message, false); });
 		});
@@ -989,6 +1248,78 @@
 		$id('banterItemSequence').addEventListener('change', suggestMediaForSequence);
 		$id('banterAddItemForm').addEventListener('submit', addItem);
 		buildAddRules();
+
+		// Play order
+		$id('banterPlayMode').addEventListener('change', function (ev) {
+			var mode = ev.target.value === 'order' ? 'order' : 'shuffle';
+			save(function (doc) { return withList(doc, function (dl) { dl.playMode = mode; }); },
+				mode === 'order' ? 'Plays in order, top to bottom' : 'Plays shuffled');
+		});
+
+		// Table: filters, sorting, selection, bulk actions
+		try {
+			var savedSort = JSON.parse(window.localStorage.getItem('fppBanterSort') || 'null');
+			if (savedSort && savedSort.key && (savedSort.dir === 1 || savedSort.dir === -1)) state.sort = savedSort;
+		} catch (e) { /* storage unavailable: default order */ }
+		$id('banterFilterText').addEventListener('input', function (ev) { state.filter.text = ev.target.value; renderEditor(); });
+		$id('banterFilterType').addEventListener('change', function (ev) { state.filter.type = ev.target.value; renderEditor(); });
+		$id('banterFilterState').addEventListener('change', function (ev) { state.filter.state = ev.target.value; renderEditor(); });
+		$id('banterFilterClear').addEventListener('click', function () {
+			state.filter = { text: '', type: '', state: '' };
+			$id('banterFilterText').value = '';
+			$id('banterFilterType').value = '';
+			$id('banterFilterState').value = '';
+			renderEditor();
+		});
+		document.querySelectorAll('#banterApp .banter-items th[data-sort] button').forEach(function (b) {
+			b.addEventListener('click', function () {
+				var k = b.closest('th').getAttribute('data-sort');
+				state.sort = { key: k, dir: (state.sort.key === k) ? -state.sort.dir : ((k === 'plays' || k === 'last') ? -1 : 1) };
+				try { window.localStorage.setItem('fppBanterSort', JSON.stringify(state.sort)); } catch (e) { /* ignore */ }
+				renderEditor();
+			});
+		});
+		$id('banterSelectAll').addEventListener('change', function (ev) {
+			var l = selectedList();
+			if (!l) return;
+			rowsFor(l).forEach(function (r) {
+				if (ev.target.checked) state.selected[r.it.id] = true; else delete state.selected[r.it.id];
+			});
+			renderEditor();
+		});
+		$id('banterBulkOn').addEventListener('click', function () {
+			bulkApply(function (dl, sel) { dl.items.forEach(function (it) { if (sel[it.id]) it.enabled = true; }); }, 'Turned on');
+		});
+		$id('banterBulkOff').addEventListener('click', function () {
+			bulkApply(function (dl, sel) { dl.items.forEach(function (it) { if (sel[it.id]) it.enabled = false; }); }, 'Turned off');
+		});
+		$id('banterBulkWhenOpen').addEventListener('click', openBulkWhen);
+		$id('banterBulkWhenCancel').addEventListener('click', function () { $id('banterBulkWhen').classList.add('d-none'); });
+		$id('banterBulkWhenApply').addEventListener('click', function () {
+			if (!bulkRules) return;
+			var r = bulkRules.get();
+			if (r.error) return toast(r.error, false);
+			$id('banterBulkWhen').classList.add('d-none');
+			bulkApply(function (dl, sel) {
+				dl.items.forEach(function (it) {
+					if (!sel[it.id]) return;
+					it.dates = r.dates;
+					it.after = r.after;
+					it.before = r.before;
+					it.perHour = r.perHour;
+				});
+			}, (r.dates || r.after || r.before || r.perHour) ? 'When rules set' : 'When rules cleared: they can play any time');
+		});
+		$id('banterBulkRemove').addEventListener('click', function () {
+			var n = Object.keys(state.selected).length;
+			if (!window.confirm('Remove ' + n + (n === 1 ? ' item' : ' items') + ' from this list? Their play history is kept, and the files stay in FPP.')) return;
+			var sel = state.selected;
+			state.selected = {};
+			save(function (doc) {
+				return withList(doc, function (dl) { dl.items = dl.items.filter(function (it) { return !sel[it.id]; }); });
+			}, 'Removed');
+		});
+		$id('banterBulkClear').addEventListener('click', function () { state.selected = {}; renderEditor(); });
 		$id('banterImportPattern').addEventListener('input', previewImport);
 		$id('banterImportSkipExisting').addEventListener('change', previewImport);
 		$id('banterImportAll').addEventListener('change', function (ev) {

@@ -51,7 +51,7 @@ function fppbanter_next()
 
     switch ($res['status']) {
         case 'ok':
-            FppBanterStore::log('List "' . $res['list']['name'] . '" -> "' . $res['item']['label'] . '" (' . $via . ')');
+            FppBanterStore::log('List "' . $res['list']['name'] . '" -> "' . $res['item']['label'] . '" (' . $via . (!empty($res['byQuota']) ? ', times-per-hour' : '') . ')');
             return json(array('playlistEntries' => $res['entries']));
 
         case 'unknown':

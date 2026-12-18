@@ -17,7 +17,8 @@ class FppBanterStore
 {
     const REPO = 'fpp-banter';
     const COMMAND_PLAYLIST = 'Banter-Command';
-    const NAME_RE = '/^[A-Za-z0-9][A-Za-z0-9 _.\-]{0,39}$/';
+    // Only characters that never need %-escaping, so a list's playlist URL stays readable.
+    const NAME_RE = '/^[A-Za-z0-9][A-Za-z0-9_.\-]{0,39}$/';
     const MAX_LISTS = 100;
     const MAX_ITEMS = 500;
     // Entry types FPP's Dynamic playlist entry can play (PlaylistEntryDynamic::ReadFromString).
@@ -205,7 +206,38 @@ class FppBanterStore
             $doc['lists'] = array();
         }
         $doc['settings'] = self::normalizeSettings($doc['settings'] ?? null);
+
+        // Lists saved before names were limited to URL-safe characters: show them
+        // renamed (spaces -> dashes); the next save stores the new name.
+        $taken = array();
+        foreach ($doc['lists'] as $l) {
+            if (isset($l['name']) && preg_match(self::NAME_RE, $l['name'])) {
+                $taken[strtolower($l['name'])] = true;
+            }
+        }
+        foreach ($doc['lists'] as &$l) {
+            $name = (string) ($l['name'] ?? '');
+            if (preg_match(self::NAME_RE, $name)) {
+                continue;
+            }
+            $base = substr(self::slug($name), 0, 37);
+            $base = ($base === '') ? 'List' : $base;
+            $new = $base;
+            for ($n = 2; isset($taken[strtolower($new)]); $n++) {
+                $new = $base . '-' . $n;
+            }
+            $taken[strtolower($new)] = true;
+            $l['formerName'] = $name;   // old playlist URLs keep finding this list
+            $l['name'] = $new;
+        }
+        unset($l);
         return $doc;
+    }
+
+    /** A name in URL-safe form: anything else becomes a dash. "Kid Jokes!" -> "Kid-Jokes". */
+    public static function slug($name)
+    {
+        return trim(preg_replace('/[^A-Za-z0-9_.\-]+/', '-', trim((string) $name)), '-._');
     }
 
     public function findList($doc, $nameOrId)
@@ -214,6 +246,21 @@ class FppBanterStore
         foreach ($doc['lists'] as $l) {
             if (strtolower($l['name']) === $key || $l['id'] === $nameOrId) {
                 return $l;
+            }
+        }
+        // The name a list had before names were made URL-safe.
+        foreach ($doc['lists'] as $l) {
+            if (isset($l['formerName']) && strtolower(trim($l['formerName'])) === $key) {
+                return $l;
+            }
+        }
+        // An older URL written with spaces (Kid%20Jokes) still finds "Kid-Jokes".
+        $slug = strtolower(self::slug($nameOrId));
+        if ($slug !== '') {
+            foreach ($doc['lists'] as $l) {
+                if (strtolower(self::slug($l['name'])) === $slug) {
+                    return $l;
+                }
             }
         }
         return null;
@@ -243,7 +290,7 @@ class FppBanterStore
             }
             $name = trim((string) ($l['name'] ?? ''));
             if (!preg_match(self::NAME_RE, $name)) {
-                $err = 'List name "' . $name . '" is not allowed. Use 1-40 letters, numbers, spaces, dots, dashes or underscores, starting with a letter or number.';
+                $err = 'List name "' . $name . '" is not allowed. Use 1-40 letters, numbers, dashes (-), underscores (_) or dots, starting with a letter or number. No spaces.';
                 return null;
             }
             if (isset($names[strtolower($name)])) {
@@ -280,7 +327,10 @@ class FppBanterStore
                 'id' => $id,
                 'name' => $name,
                 'enabled' => !isset($l['enabled']) || (bool) $l['enabled'],
+                // shuffle: random, no repeats until all have played; order: top to bottom, then round again
+                'playMode' => (($l['playMode'] ?? '') === 'order') ? 'order' : 'shuffle',
                 'notes' => self::cut(trim((string) ($l['notes'] ?? '')), 300),
+                'formerName' => self::cut(trim((string) ($l['formerName'] ?? '')), 80),
                 'items' => $items,
             );
         }
@@ -347,6 +397,17 @@ class FppBanterStore
             $item[$rule] = $seq;
         }
 
+        // Optional "make sure it plays N times per hour" (1-60; 0 = no minimum).
+        $item['perHour'] = 0;
+        if (isset($it['perHour']) && $it['perHour'] !== '' && $it['perHour'] !== null && $it['perHour'] !== 0 && $it['perHour'] !== '0') {
+            $n = filter_var($it['perHour'], FILTER_VALIDATE_INT);
+            if ($n === false || $n < 1 || $n > 60) {
+                $err = '"' . $item['label'] . '": times per hour must be a whole number from 1 to 60.';
+                return null;
+            }
+            $item['perHour'] = $n;
+        }
+
         // Optional yearly window: {"from": "MM-DD", "to": "MM-DD"} (both ends included).
         $item['dates'] = null;
         if (!empty($it['dates']) && is_array($it['dates'])) {
@@ -394,6 +455,17 @@ class FppBanterStore
                     unset($state['bags'][$lid]);
                 }
             }
+            $itemIds = array();
+            foreach ($doc['lists'] as $l) {
+                foreach ($l['items'] as $it) {
+                    $itemIds[$it['id']] = true;
+                }
+            }
+            foreach (array_keys($state['itemLast'] ?? array()) as $iid) {
+                if (!isset($itemIds[$iid])) {
+                    unset($state['itemLast'][$iid]);
+                }
+            }
             $this->writeJson('state.json', $state);
         } finally {
             $this->unlock();
@@ -420,10 +492,15 @@ class FppBanterStore
         foreach ($doc['lists'] as $l) {
             $bag = $state['bags'][$l['id']] ?? null;
             $enabledIds = array();
+            $timed = 0;
             foreach ($l['items'] as $it) {
                 $itemInSeason[$it['id']] = self::inSeason($it, $today);
                 if ($it['enabled'] && $itemInSeason[$it['id']]) {
-                    $enabledIds[$it['id']] = true;
+                    if ((int) ($it['perHour'] ?? 0) > 0) {
+                        $timed++;          // plays on its own timer, outside the rotation
+                    } else {
+                        $enabledIds[$it['id']] = true;
+                    }
                 }
             }
             $remaining = 0;
@@ -440,6 +517,8 @@ class FppBanterStore
                 }
             }
             $meta[$l['id']] = array(
+                'nextInOrder' => self::nextInOrder($l, $enabledIds, $bag['orderLastId'] ?? null),
+                'timed' => $timed,
                 'plays' => $listCounts[$l['id']] ?? 0,
                 'remaining' => is_array($bag) ? $remaining : count($enabledIds),
                 'cycleSize' => count($enabledIds),
@@ -641,9 +720,18 @@ class FppBanterStore
                 return array('status' => $anyOn ? 'nothing in season today' : 'empty', 'list' => $list);
             }
 
+            // Items with "N times per hour" play on their own timer, not in the
+            // normal shuffle / order; $pool is everything else.
+            $pool = array();
+            foreach ($enabled as $iid => $it) {
+                if ((int) ($it['perHour'] ?? 0) < 1) {
+                    $pool[$iid] = $it;
+                }
+            }
+
             $state = $this->readJson('state.json', array('bags' => array()));
             $bag = $state['bags'][$list['id']] ?? array();
-            $bag = $this->reconcileBag($bag, array_keys($enabled));
+            $bag = $this->reconcileBag($bag, array_keys($pool));
 
             // Only look at the running playlist when some item has a before/after rule.
             $ctx = null;
@@ -659,58 +747,141 @@ class FppBanterStore
                 }
             }
 
+            // "Make sure it plays N times per hour": an item that hasn't played for
+            // about 60/N minutes jumps the queue, the most overdue first. 90% of the
+            // gap is enough, so a spot a little early still counts and N per hour
+            // is actually reached.
+            $now = time();
+            if (!isset($state['itemLast']) || !is_array($state['itemLast'])) {
+                $state['itemLast'] = array();
+            }
             $chosen = null;
             $entries = null;
-            $failed = array();
-            $freshCycle = false;
-            $guard = 2 * count($enabled) + 2;
-            while ($guard-- > 0) {
-                if (!count($bag['remaining'])) {
-                    $bag = $this->newCycle(array_keys($enabled), $bag['lastItemId'] ?? null);
-                    $freshCycle = true;
-                }
-                $cands = array();
-                foreach ($bag['remaining'] as $iid) {
-                    if (!isset($failed[$iid]) && self::rulesMatch($enabled[$iid], $ctx)) {
-                        $cands[] = $iid;
-                    }
-                }
-                if (!count($cands)) {
-                    // What's left this round only fits other spots: start a new round.
-                    if ($freshCycle) {
-                        break;
-                    }
-                    $bag = $this->newCycle(array_keys($enabled), $bag['lastItemId'] ?? null);
-                    $freshCycle = true;
+            $byQuota = false;
+            $due = array();
+            foreach ($enabled as $iid => $it) {
+                $n = (int) ($it['perHour'] ?? 0);
+                if ($n < 1 || !self::rulesMatch($it, $ctx)) {
                     continue;
                 }
-                // A bit written for this exact spot (its rule matched) goes first.
-                $pickId = null;
-                foreach ($cands as $iid) {
-                    if (self::hasRule($enabled[$iid])) {
-                        $pickId = $iid;
-                        break;
-                    }
+                $overdue = ($now - (int) ($state['itemLast'][$iid] ?? 0)) / (3600 / $n);
+                if ($overdue >= 0.9) {
+                    $due[$iid] = $overdue;
                 }
-                if ($pickId === null) {
-                    $pickId = $cands[0];
-                    if ($pickId === ($bag['lastItemId'] ?? null) && count($cands) > 1) {
-                        $pickId = $cands[1];
-                    }
-                }
-                $bag['remaining'] = array_values(array_diff($bag['remaining'], array($pickId)));
-                $item = $enabled[$pickId];
-                $entries = $this->buildEntries($list, $item, $via);
+            }
+            arsort($due);
+            foreach (array_keys($due) as $iid) {
+                $entries = $this->buildEntries($list, $enabled[$iid], $via);
                 if ($entries) {
-                    $chosen = $item;
+                    $chosen = $enabled[$iid];
+                    $byQuota = true;
                     break;
                 }
-                $failed[$pickId] = true;
-                self::log('List "' . $list['name'] . '": skipped "' . $item['label'] . '" (nothing playable in it)');
+            }
+
+            if ($chosen === null) {
+                if (($list['playMode'] ?? 'shuffle') === 'order') {
+                    // In order: the next item down the list that can play here, going round
+                    // to the top. Items outside their dates or whose before/after rule
+                    // doesn't fit this spot are passed over; the next time starts after
+                    // the one that played.
+                    $chosen = null;
+                    $entries = null;
+                    $failed = array();
+                    $ids = array();
+                    foreach ($list['items'] as $it) {
+                        $ids[] = $it['id'];
+                    }
+                    foreach (self::orderFrom($ids, $bag['orderLastId'] ?? null) as $iid) {
+                        if (!isset($pool[$iid]) || !self::rulesMatch($pool[$iid], $ctx)) {
+                            continue;
+                        }
+                        $entries = $this->buildEntries($list, $pool[$iid], $via);
+                        if ($entries) {
+                            $chosen = $pool[$iid];
+                            $bag['orderLastId'] = $iid;
+                            break;
+                        }
+                        $failed[$iid] = true;
+                        self::log('List "' . $list['name'] . '": skipped "' . $pool[$iid]['label'] . '" (nothing playable in it)');
+                    }
+                } else {
+                    $chosen = null;
+                    $entries = null;
+                    $failed = array();
+                    $freshCycle = false;
+                    $guard = 2 * count($pool) + 2;
+                    while ($guard-- > 0) {
+                        if (!count($bag['remaining'])) {
+                            $bag = $this->newCycle(array_keys($pool), $bag['lastItemId'] ?? null);
+                            $freshCycle = true;
+                        }
+                        $cands = array();
+                        foreach ($bag['remaining'] as $iid) {
+                            if (!isset($failed[$iid]) && self::rulesMatch($pool[$iid], $ctx)) {
+                                $cands[] = $iid;
+                            }
+                        }
+                        if (!count($cands)) {
+                            // What's left this round only fits other spots: start a new round.
+                            if ($freshCycle) {
+                                break;
+                            }
+                            $bag = $this->newCycle(array_keys($pool), $bag['lastItemId'] ?? null);
+                            $freshCycle = true;
+                            continue;
+                        }
+                        // A bit written for this exact spot (its rule matched) goes first.
+                        $pickId = null;
+                        foreach ($cands as $iid) {
+                            if (self::hasRule($pool[$iid])) {
+                                $pickId = $iid;
+                                break;
+                            }
+                        }
+                        if ($pickId === null) {
+                            $pickId = $cands[0];
+                            if ($pickId === ($bag['lastItemId'] ?? null) && count($cands) > 1) {
+                                $pickId = $cands[1];
+                            }
+                        }
+                        $bag['remaining'] = array_values(array_diff($bag['remaining'], array($pickId)));
+                        $item = $pool[$pickId];
+                        $entries = $this->buildEntries($list, $item, $via);
+                        if ($entries) {
+                            $chosen = $item;
+                            break;
+                        }
+                        $failed[$pickId] = true;
+                        self::log('List "' . $list['name'] . '": skipped "' . $item['label'] . '" (nothing playable in it)');
+                    }
+                }
+
+            }
+
+            // Only timed items here and none due yet: play the one closest to due.
+            if ($chosen === null && !count($pool)) {
+                $best = null;
+                foreach ($enabled as $iid => $it) {
+                    if (!self::rulesMatch($it, $ctx) || isset($due[$iid])
+                        || ($iid === ($bag['lastItemId'] ?? null) && count($enabled) > 1)) {
+                        continue;
+                    }
+                    $ratio = ($now - (int) ($state['itemLast'][$iid] ?? 0)) * (int) $it['perHour'];
+                    if ($best === null || $ratio > $best[0]) {
+                        $best = array($ratio, $iid);
+                    }
+                }
+                if ($best !== null) {
+                    $entries = $this->buildEntries($list, $enabled[$best[1]], $via);
+                    if ($entries) {
+                        $chosen = $enabled[$best[1]];
+                    }
+                }
             }
 
             if ($chosen) {
-                $now = time();
+                $state['itemLast'][$chosen['id']] = $now;
                 $bag['lastItemId'] = $chosen['id'];
                 $bag['lastAt'] = $now;
                 $this->appendHistory(array(
@@ -729,10 +900,44 @@ class FppBanterStore
             if (!$chosen) {
                 return array('status' => count($failed) ? 'unplayable' : 'no item fits this spot', 'list' => $list);
             }
-            return array('status' => 'ok', 'list' => $list, 'item' => $chosen, 'entries' => $entries);
+            return array('status' => 'ok', 'list' => $list, 'item' => $chosen, 'entries' => $entries, 'byQuota' => $byQuota);
         } finally {
             $this->unlock();
         }
+    }
+
+    /**
+     * For "in order" lists: the first playable item after the one that played
+     * last, going round to the top. $playable is a set of item ids.
+     */
+    private static function nextInOrder($list, $playable, $lastId)
+    {
+        $ids = array();
+        foreach ($list['items'] as $it) {
+            $ids[] = $it['id'];
+        }
+        foreach (self::orderFrom($ids, $lastId) as $iid) {
+            if (isset($playable[$iid])) {
+                return $iid;
+            }
+        }
+        return null;
+    }
+
+    /** All ids, starting just after $lastId (or at the top) and going round once. */
+    private static function orderFrom($ids, $lastId)
+    {
+        $start = 0;
+        $at = ($lastId === null) ? false : array_search($lastId, $ids, true);
+        if ($at !== false) {
+            $start = $at + 1;
+        }
+        $n = count($ids);
+        $out = array();
+        for ($k = 0; $k < $n; $k++) {
+            $out[] = $ids[($start + $k) % $n];
+        }
+        return $out;
     }
 
     /** Fold list edits into the current cycle: drop removed/disabled items, slot new ones in at random. */
@@ -764,6 +969,7 @@ class FppBanterStore
             'cycle' => $cycle,
             'lastItemId' => $bag['lastItemId'] ?? null,
             'lastAt' => $bag['lastAt'] ?? null,
+            'orderLastId' => $bag['orderLastId'] ?? null,
         );
     }
 
@@ -775,7 +981,7 @@ class FppBanterStore
             $order[0] = $order[$swap];
             $order[$swap] = $lastItemId;
         }
-        return array('remaining' => $order, 'cycle' => $order, 'lastItemId' => $lastItemId, 'lastAt' => null);
+        return array('remaining' => $order, 'cycle' => $order, 'lastItemId' => $lastItemId, 'lastAt' => null, 'orderLastId' => null);
     }
 
     /** FPP playlist entries for one item (the format a Dynamic entry expects). */

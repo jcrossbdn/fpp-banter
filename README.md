@@ -7,15 +7,17 @@ Banter is an FPP plugin for the bits between the songs. You put your jokes, skit
 - **Date windows.** An item can be limited to certain dates every year, so a "5 sleeps until Christmas" bit only plays on Dec 20 and a New Year bit only after Christmas.
 - **Before / after rules.** An item can be set to play only right after, or only right before, a chosen sequence, so a bit that sets up *Jingle Bells* only plays in front of it.
 - **Import by pattern.** Add many sequences at once with wildcards such as `Joke*` or `Countdown ??`.
-- **No repeats until everything has played.** Each list is shuffled. Every item plays once before any item plays again, and a new shuffle never starts with the item that just played.
+- **Shuffle or in order.** Each list either shuffles (every item plays once before any item plays again, and a new shuffle never starts with the item that just played) or plays its items in order, top to bottom.
+- **Times per hour.** Make sure a bit, like "tune your radio to 88.1", plays at least a set number of times an hour, evenly spaced.
+- **Built for big lists.** A sortable, filterable table with bulk actions copes with hundreds of items.
 - **Every play is recorded**, so the Statistics tab can graph how often each list and each item ran, by day and by hour, and export it all as CSV.
 - Works on FPP 10.0 and later. Banter runs on the player itself and sends nothing anywhere.
 
 ## Quick start
 
 1. Open **Content Setup → Banter**.
-2. Under **Your lists**, type a name such as `Jokes` and press **Add**.
-3. In **Add an item**, choose the type, pick the file, and press **Add item**. Repeat for every joke.
+2. Under **Your lists**, type a name such as `Jokes` and press **Add**. A list name can use letters, numbers, dashes, underscores and dots, but no spaces, so its playlist address never needs `%20`-style escaping. A space you type becomes a dash (`Kid Jokes` becomes `Kid-Jokes`).
+3. Press **Add an item**, choose the type, pick the file, and press **Add item**. Or press **Import sequences by name** to add many at once.
 4. Press **Copy** next to the list's playlist address. It looks like this:
 
        http://127.0.0.1/api/plugin/fpp-banter/next/Jokes
@@ -43,11 +45,28 @@ A typical show playlist looks like this:
 | **Media only** | an audio or video file | For voice-overs or clips that have no lights. |
 | **Playlist** | every step of an FPP playlist, in order | For bits that need several steps. Sub-playlists are merged in. Steps a Dynamic entry can't play (images, nested Dynamic entries, another Banter command) are skipped. |
 
-Each item has a **name**, which defaults to the file name. You can rename it in the item table at any time. Its play history stays with the item, because history is kept by an internal id rather than by name.
+Each item has a **name**, which defaults to the file name. You can rename it with **Edit** at any time. Its play history stays with the item, because history is kept by an internal id rather than by name.
+
+### The items table
+
+Every item in a list is one row of the table. The table scrolls on its own, and its header stays in view.
+
+- **Sort:** click a column heading (#, On, Name, Type, When, Plays, Last played). Click it again to reverse the order. The arrow shows which column the table is sorted by.
+- **Filter:** type in **Filter by name or file**, pick a type, or choose what to show: on, off, can play today, outside its dates today, has When rules, no When rules, or never played. **Clear** resets the filters.
+- **Edit:** the **Edit** button opens a panel under the row for the item's name, its position in the list and its When rules. **Remove from list** is there too.
+- **Select several:** tick the boxes on the left (the box in the heading ticks every row shown), then **Turn on**, **Turn off**, **Set When…** or **Remove** them all at once. For example, filter on `countdown`, tick the heading box and set a date window for all of them.
+- **Reorder:** with the table sorted by **#** and no filter, drag a row to a new place. Or type a new **Position** in Edit, which also works on a phone.
+
+### Play order
+
+Each list has a **Play order**:
+
+- **Shuffle** picks at random, and no item repeats until every item has played (see *How the random pick works* below).
+- **In order** plays the items top to bottom, as in the **#** column, and then starts again at the top. The table marks the item that plays **next**, and **Back to the top** restarts from item 1. Items that can't play at that moment are passed over: items that are off, outside their dates, or whose before/after rule doesn't fit the spot. The next request carries on after the item that played.
 
 ### Turning things off
 
-- Untick **On** next to an item to rest it without deleting it. It leaves the shuffle until you tick it again.
+- Switch **On** off next to an item to rest it without deleting it. It sits out until you switch it back on.
 - Turn a whole list **Off** with the switch at the top of the list. A playlist that asks for a list that is off, or empty, just carries straight on to its next entry.
 
 ### Importing many sequences at once
@@ -67,11 +86,13 @@ Under **Import sequences by name**, type a pattern. The sequences that match are
 
 ### Choosing when an item can play
 
-Press **When** next to an item to give it any of these rules. The same choices are in **Add an item**. An item with rules shows them as small tags under its name.
+Open an item's **Edit** panel and tick any of these rules under **When can it play?**. The same choices are in **Add an item**, and **Set When…** applies them to every selected item at once. Nothing is set until you tick a rule. A ticked rule starts empty and has to be filled in before it saves. Leave every rule unticked and the item can play any time. The rules show as tags in the **When** column.
 
 - **Only on certain dates:** a yearly window (see below).
 - **Only right after:** the item only plays when this sequence is the one just before Banter's spot in the playlist.
 - **Only right before:** the item only plays when this sequence is the one just after Banter's spot.
+
+- **Make sure it plays a number of times per hour:** see below.
 
 You can combine them. An item set to *after Jingle Bells* and *before Silent Night* only plays in a gap between those two songs.
 
@@ -83,13 +104,27 @@ When a playlist reaches Banter's Dynamic entry, Banter asks FPP which entry is p
 - A media-only song or a sub-playlist in between counts as "no sequence", so the rule doesn't match.
 - In a repeating playlist that isn't shuffled, the first song follows the last, so a Banter entry at the very start is "after" the last song of the playlist.
 
-**Bits written for the spot go first.** When an item's before/after rule matches the spot, Banter plays it ahead of the list's ordinary items. It still plays only once per shuffle round. Items whose rule doesn't match stay waiting in the round for a spot that fits. Once nothing left in the round fits, a new round starts.
+**Bits written for the spot go first** (in a shuffled list). When an item's before/after rule matches the spot, Banter plays it ahead of the list's ordinary items. It still plays only once per shuffle round. Items whose rule doesn't match stay waiting in the round for a spot that fits. Once nothing left in the round fits, a new round starts.
 
 Rules only apply inside playlists. The **Banter - Play Random** command has no songs around it, so it only picks items without before/after rules. The same happens if Banter can't work out the spot, for example a Dynamic entry inside a sub-playlist, and the log notes it.
 
+### Making sure an item plays a number of times per hour
+
+Tick **Make sure it plays a number of times per hour** and enter a whole number from 1 to 60. Use it for bits the audience must hear regularly: the radio frequency, a sponsor, a donation reminder.
+
+- The item plays on its own timer: about every 60 ÷ *N* minutes (3 per hour is about every 20 minutes). Once that much time has nearly passed since it last played (90% of it, so a Banter spot that comes a little early still counts), it goes first at the next Banter spot for its list.
+- It is kept out of the list's normal shuffle or order, so it doesn't also come round at random in between.
+- If several timed items are due at once, the most overdue goes first. The others follow at the next spots.
+- Its other rules still apply: dates, and before/after, which a timed item waits for.
+- Banter can only play when a playlist reaches a Banter entry (or the command runs). With fewer Banter spots in an hour than *N*, the item plays at every spot it can. For a reliable 3 per hour, have a Banter entry at least every 10 minutes or so.
+- In a list made only of timed items, a spot where none is due plays the one closest to due, so the spot isn't empty.
+- On the first spot of the night a timed item is due straight away.
+
+The **Show** filter has a **Times per hour** option to list these items, and the line above the table says how many items in the list are on a timer.
+
 ### Playing items only on certain dates
 
-Press **When** next to an item, choose a **From** and **To** day, and press **Save**. Both days are included, and the window repeats every year. Untick **Only on certain dates** and save to remove it. You can also set dates when you add an item.
+In an item's **Edit** panel, tick **Only on certain dates**, choose a **From** and **To** month and day, and press **Save**. Both days are included, and the window repeats every year. Untick it and save to remove the window.
 
 | Example | From | To |
 |---------|------|----|
@@ -97,17 +132,19 @@ Press **When** next to an item, choose a **From** and **To** day, and press **Sa
 | "5 sleeps until Christmas", one night only | Dec 20 | Dec 20 |
 | After Christmas, into the new year | Dec 26 | Jan 5 |
 
-A window can run across New Year (Dec 26 to Jan 5 works). The item table shows each window, marked **not today** when the item is outside it. Items outside their dates sit out of the shuffle. They join the current shuffle on the first night their window opens, and drop out again when it closes. If no item in a list is within its dates, a playlist that asks for that list carries straight on to its next entry.
+A window can run across New Year (Dec 26 to Jan 5 works). The **When** column shows each window, highlighted when the item is outside it today. Items outside their dates sit out of the shuffle. They join the current shuffle on the first night their window opens, and drop out again when it closes. If no item in a list is within its dates, a playlist that asks for that list carries straight on to its next entry.
 
 **When a night ends.** Shows often run past midnight. Under **A show night ends at** (below your lists) you choose when the calendar day changes for Banter. The default is 4 AM, so a Christmas Eve show that runs until 12:30 AM still counts as Dec 24, and the "1 sleep" bit can still play. Set it to **Midnight** to follow the clock exactly. The page shows which day Banter counts today as. Dates follow the time zone set in FPP.
 
 ### Renaming a list
 
+Lists made with an earlier version of Banter whose names had spaces are renamed with dashes, and their old addresses (with `%20`) keep working.
+
 The playlist address contains the list's name. If you rename a list, copy the new address into every playlist that used the old one. Until you do, those playlists show FPP's *Dynamic playlist data contained no valid entries* warning and skip the entry.
 
 ## How the random pick works
 
-Banter uses a *shuffle bag* for each list:
+For lists set to **Shuffle**, Banter uses a *shuffle bag*:
 
 1. All the items that are turned on, and within their dates, are shuffled into a random order.
 2. Each request takes the next item from that order.
@@ -127,7 +164,7 @@ Banter also adds an FPP command, **Banter - Play Random**, for times when no pla
 
 | Argument | Meaning |
 |----------|---------|
-| **Banter List** | the list to pick from (a drop-down of your lists) |
+| **Banter List** | the list to pick from (a drop-down of your lists). A list set to **In order** plays its next item, despite the command's name. |
 | **When** | **Immediately** pauses whatever is playing, plays the bit and then resumes. If nothing is playing, it just plays the bit. **After Current Item** waits for the current item to finish. |
 
 To do this, the command saves a one-step playlist called **Banter-Command** and asks FPP to insert it. You'll see that playlist in your playlist list. It is rewritten every time the command runs, so leave it alone.
@@ -174,10 +211,10 @@ Every route lives under `/api/plugin/fpp-banter/`.
 | Method | Route | Purpose |
 |--------|-------|---------|
 | GET | `next/<list>` | Pick the next item of a list, record it, and return `{"playlistEntries":[...]}` for a Dynamic entry. Add `?via=command` to mark the play as coming from the command. |
-| GET | `lists` | All lists, with play counts and shuffle progress |
+| GET | `lists` | All lists, with play counts, shuffle progress and the next in-order item |
 | POST | `lists` | Replace all lists (JSON body `{"lists":[...]}`) |
 | GET | `listNames` | List names, used by the command's drop-down |
-| POST | `shuffle` | Start a new shuffle: `{"listId":"..."}`, or `{}` for every list |
+| POST | `shuffle` | Start a new shuffle, or go back to the top of an in-order list: `{"listId":"..."}`, or `{}` for every list |
 | GET | `stats?days=30&list=<listId>` | Aggregated statistics (`days=0` means all time) |
 | GET | `history?days=0` | Raw play history |
 | POST | `stats/reset` | Clear history: `{"listId":"..."}`, or `{}` for everything |
