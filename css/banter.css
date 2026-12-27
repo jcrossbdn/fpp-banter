@@ -210,3 +210,8 @@
     display: inline-flex;
 }
 
+
+#banterApp .banter-occasion {
+    width: auto;
+    max-width: 100%;
+}
