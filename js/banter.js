@@ -273,6 +273,7 @@
 		['christmasDay', 'Christmas Day', '12-25', '12-25', 'Dec 25'],
 		['boxingDay', 'Boxing Day', '12-26', '12-26', 'Dec 26'],
 		['afterChristmas', 'After Christmas', '12-26', '06-30', 'from Dec 26'],
+		['afterBoxingDay', 'After Boxing Day', '12-27', '06-30', 'from Dec 27'],
 		['beforeNewYear', 'Before New Year\'s', '07-01', '12-31', 'up to and including Dec 31'],
 		['newYearsEve', 'New Year\'s Eve', '12-31', '12-31', 'Dec 31'],
 		['newYearsDay', 'New Year\'s Day', '01-01', '01-01', 'Jan 1'],
