@@ -107,6 +107,33 @@ class FppBanterStore
 
     const DEFAULT_NIGHT_ENDS_HOUR = 4;
 
+    /**
+     * Named occasions for "Only on certain dates": key => [label, from, to].
+     * "Before" ends the day before the holiday and "after" starts the day after
+     * it. The open ends meet at Jun 30 / Jul 1, so they cover any show season.
+     * The same table is in js/banter.js (OCCASIONS) for the page.
+     */
+    const OCCASIONS = array(
+        'beforeChristmas' => array('Before Christmas', '07-01', '12-24'),
+        'christmasEve' => array('Christmas Eve', '12-24', '12-24'),
+        'christmasDay' => array('Christmas Day', '12-25', '12-25'),
+        'boxingDay' => array('Boxing Day', '12-26', '12-26'),
+        'afterChristmas' => array('After Christmas', '12-26', '06-30'),
+        'beforeNewYear' => array("Before New Year's", '07-01', '12-31'),
+        'newYearsEve' => array("New Year's Eve", '12-31', '12-31'),
+        'newYearsDay' => array("New Year's Day", '01-01', '01-01'),
+        'afterNewYear' => array("After New Year's", '01-02', '06-30'),
+    );
+
+    /** Days that "Between two days" can start and end on: key => [label, MM-DD]. */
+    const HOLIDAY_DAYS = array(
+        'christmasEve' => array('Christmas Eve', '12-24'),
+        'christmasDay' => array('Christmas Day', '12-25'),
+        'boxingDay' => array('Boxing Day', '12-26'),
+        'newYearsEve' => array("New Year's Eve", '12-31'),
+        'newYearsDay' => array("New Year's Day", '01-01'),
+    );
+
     public static function defaultSettings()
     {
         return array('nightEndsHour' => self::DEFAULT_NIGHT_ENDS_HOUR);
@@ -408,9 +435,27 @@ class FppBanterStore
             $item['perHour'] = $n;
         }
 
-        // Optional yearly window: {"from": "MM-DD", "to": "MM-DD"} (both ends included).
+        // Optional yearly window: {"from": "MM-DD", "to": "MM-DD"} (both ends included),
+        // or a named occasion {"preset": "christmasEve"} whose days come from OCCASIONS.
         $item['dates'] = null;
-        if (!empty($it['dates']) && is_array($it['dates'])) {
+        $preset = (is_array($it['dates'] ?? null)) ? (string) ($it['dates']['preset'] ?? '') : '';
+        if ($preset === 'between') {
+            $a = (string) ($it['dates']['fromDay'] ?? '');
+            $b = (string) ($it['dates']['toDay'] ?? '');
+            if (!isset(self::HOLIDAY_DAYS[$a]) || !isset(self::HOLIDAY_DAYS[$b])) {
+                $err = '"' . $item['label'] . '": choose both days for "Between two days".';
+                return null;
+            }
+            $item['dates'] = array('preset' => 'between', 'fromDay' => $a, 'toDay' => $b,
+                'from' => self::HOLIDAY_DAYS[$a][1], 'to' => self::HOLIDAY_DAYS[$b][1]);
+        } elseif ($preset !== '') {
+            if (!isset(self::OCCASIONS[$preset])) {
+                $err = '"' . $item['label'] . '" has an unknown occasion.';
+                return null;
+            }
+            $o = self::OCCASIONS[$preset];
+            $item['dates'] = array('preset' => $preset, 'from' => $o[1], 'to' => $o[2]);
+        } elseif (!empty($it['dates']) && is_array($it['dates'])) {
             $from = self::cleanMonthDay($it['dates']['from'] ?? '');
             $to = self::cleanMonthDay($it['dates']['to'] ?? '');
             if ($from === '' || $to === '') {
