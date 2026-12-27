@@ -4,7 +4,7 @@ Banter is an FPP plugin for the bits between the songs. You put your jokes, skit
 
 - As many lists as you like, each with any number of items.
 - An item can be a **sequence** (with or without its audio or video), a **media file** on its own, or a whole **FPP playlist** played as one bit.
-- **Date windows.** An item can be limited to certain dates every year, so a "5 sleeps until Christmas" bit only plays on Dec 20 and a New Year bit only after Christmas.
+- **Date windows.** An item can be limited to an occasion (Before Christmas, Christmas Eve, Christmas Day, Boxing Day, After Christmas, Before New Year's, New Year's Eve, New Year's Day, After New Year's) or to dates of your own, every year.
 - **Before / after rules.** An item can be set to play only right after, or only right before, a chosen sequence, so a bit that sets up *Jingle Bells* only plays in front of it.
 - **Import by pattern.** Add many sequences at once with wildcards such as `Joke*` or `Countdown ??`.
 - **Shuffle or in order.** Each list either shuffles (every item plays once before any item plays again, and a new shuffle never starts with the item that just played) or plays its items in order, top to bottom.
@@ -124,13 +124,27 @@ The **Show** filter has a **Times per hour** option to list these items, and the
 
 ### Playing items only on certain dates
 
-In an item's **Edit** panel, tick **Only on certain dates**, choose a **From** and **To** month and day, and press **Save**. Both days are included, and the window repeats every year. Untick it and save to remove the window.
+In an item's **Edit** panel (or **Add an item**, or bulk **Set When…**), tick **Only on certain dates** and choose from the list:
 
-| Example | From | To |
-|---------|------|----|
-| The whole season, but not after Christmas | Dec 1 | Dec 24 |
-| "5 sleeps until Christmas", one night only | Dec 20 | Dec 20 |
-| After Christmas, into the new year | Dec 26 | Jan 5 |
+| Choice | Plays on |
+|--------|----------|
+| Before Christmas | up to and including Dec 24 |
+| Christmas Eve | Dec 24 only |
+| Christmas Day | Dec 25 only |
+| Boxing Day | Dec 26 only |
+| After Christmas | from Dec 26 |
+| Before New Year's | up to and including Dec 31 |
+| New Year's Eve | Dec 31 only |
+| New Year's Day | Jan 1 only |
+| After New Year's | from Jan 2 |
+| Between two days… | from one holiday to another, both included: pick each end from Christmas Eve, Christmas Day, Boxing Day, New Year's Eve and New Year's Day (for example *Christmas Eve – New Year's Day*, or *Boxing Day – New Year's Eve*) |
+| Custom dates… | a **From** and **To** month and day of your own (both included) |
+
+"Before" stops the day before the holiday, and "after" starts the day after it, so *Before Christmas* includes Christmas Eve and *After Christmas* includes Boxing Day. The open ends meet in mid-year: "before" counts from July 1 and "after" runs until June 30, so they cover any show season. Every choice repeats every year. The **When** column shows the occasion's name, or the custom dates.
+
+**Set it once.** Every choice is stored as month and day, and Christmas and New Year's are on the same dates every year, so your lists keep working next season without any changes.
+
+For example, use **Custom dates** Dec 20 to Dec 20 for "5 sleeps until Christmas", or Dec 1 to Dec 24 for the season without Christmas itself.
 
 A window can run across New Year (Dec 26 to Jan 5 works). The **When** column shows each window, highlighted when the item is outside it today. Items outside their dates sit out of the shuffle. They join the current shuffle on the first night their window opens, and drop out again when it closes. If no item in a list is within its dates, a playlist that asks for that list carries straight on to its next entry.
 
