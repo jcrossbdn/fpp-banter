@@ -265,7 +265,47 @@
 		return monthName(parseInt(p[0], 10)) + ' ' + parseInt(p[1], 10);
 	}
 
+	// Named occasions for "Only on certain dates" - the same table as
+	// FppBanterStore::OCCASIONS, which decides the actual days.
+	var OCCASIONS = [
+		['beforeChristmas', 'Before Christmas', '07-01', '12-24', 'up to and including Dec 24'],
+		['christmasEve', 'Christmas Eve', '12-24', '12-24', 'Dec 24'],
+		['christmasDay', 'Christmas Day', '12-25', '12-25', 'Dec 25'],
+		['boxingDay', 'Boxing Day', '12-26', '12-26', 'Dec 26'],
+		['afterChristmas', 'After Christmas', '12-26', '06-30', 'from Dec 26'],
+		['beforeNewYear', 'Before New Year\'s', '07-01', '12-31', 'up to and including Dec 31'],
+		['newYearsEve', 'New Year\'s Eve', '12-31', '12-31', 'Dec 31'],
+		['newYearsDay', 'New Year\'s Day', '01-01', '01-01', 'Jan 1'],
+		['afterNewYear', 'After New Year\'s', '01-02', '06-30', 'from Jan 2']
+	];
+
+	// Days "Between two days" can start and end on (FppBanterStore::HOLIDAY_DAYS).
+	var HOLIDAY_DAYS = [
+		['christmasEve', 'Christmas Eve', '12-24'],
+		['christmasDay', 'Christmas Day', '12-25'],
+		['boxingDay', 'Boxing Day', '12-26'],
+		['newYearsEve', 'New Year\'s Eve', '12-31'],
+		['newYearsDay', 'New Year\'s Day', '01-01']
+	];
+
+	function holidayDay (key) {
+		for (var i = 0; i < HOLIDAY_DAYS.length; i++) if (HOLIDAY_DAYS[i][0] === key) return HOLIDAY_DAYS[i];
+		return null;
+	}
+
+	function occasion (key) {
+		for (var i = 0; i < OCCASIONS.length; i++) if (OCCASIONS[i][0] === key) return OCCASIONS[i];
+		return null;
+	}
+
 	function fmtWindow (d) {
+		if (d.preset === 'between') {
+			var a = holidayDay(d.fromDay);
+			var b = holidayDay(d.toDay);
+			if (a && b) return a[1] === b[1] ? a[1] : a[1] + ' – ' + b[1];
+		}
+		var o = d.preset ? occasion(d.preset) : null;
+		if (o) return o[1];
 		return d.from === d.to ? 'only ' + fmtMonthDay(d.from) : fmtMonthDay(d.from) + ' – ' + fmtMonthDay(d.to);
 	}
 
@@ -347,10 +387,37 @@
 				])
 			};
 		}
-		var picker = dateWindowPicker(idBase + 'Dates', it.dates);
+		// Dates: pick a named occasion, or "Custom dates" for the month/day pickers.
+		var picker = dateWindowPicker(idBase + 'Dates', (it.dates && !it.dates.preset) ? it.dates : null);
+		function daySelect (id, label, value) {
+			var sel = el('select', { class: 'form-select form-select-sm banter-occasion', id: id, 'aria-label': label });
+			sel.appendChild(el('option', { value: '', text: 'Choose…' }));
+			HOLIDAY_DAYS.forEach(function (h) { sel.appendChild(el('option', { value: h[0], text: h[1] + ' (' + fmtMonthDay(h[2]) + ')' })); });
+			sel.value = value || '';
+			return sel;
+		}
+		var isBetween = !!(it.dates && it.dates.preset === 'between');
+		var fromDay = daySelect(idBase + 'FromDay', 'Between: first day', isBetween ? it.dates.fromDay : '');
+		var toDay = daySelect(idBase + 'ToDay', 'Between: last day', isBetween ? it.dates.toDay : '');
+		var betweenBox = el('div', { class: 'mt-2 d-flex flex-wrap align-items-center gap-2' + (isBetween ? '' : ' d-none') }, [
+			el('span', { text: 'From' }), fromDay, el('span', { text: 'to' }), toDay,
+			el('span', { class: 'small text-body-secondary', text: '(both days included)' })
+		]);
+		var occ = el('select', { class: 'form-select form-select-sm banter-occasion', id: idBase + 'Occasion', 'aria-label': 'Occasion' });
+		occ.appendChild(el('option', { value: '', text: 'Choose…' }));
+		OCCASIONS.forEach(function (o) { occ.appendChild(el('option', { value: o[0], text: o[1] + ' (' + o[4] + ')' })); });
+		occ.appendChild(el('option', { value: 'between', text: 'Between two days…' }));
+		occ.appendChild(el('option', { value: 'custom', text: 'Custom dates…' }));
+		occ.value = !it.dates ? '' : (isBetween ? 'between' : (it.dates.preset && occasion(it.dates.preset) ? it.dates.preset : 'custom'));
+		var customBox = el('div', { class: 'mt-2' + (occ.value === 'custom' ? '' : ' d-none') }, [picker.node]);
+		occ.addEventListener('change', function () {
+			customBox.classList.toggle('d-none', occ.value !== 'custom');
+			betweenBox.classList.toggle('d-none', occ.value !== 'between');
+		});
+		var datesBody = el('div', {}, [occ, betweenBox, customBox]);
 		var after = sequenceRuleSelect(idBase + 'After', it.after, 'Only right after this sequence');
 		var before = sequenceRuleSelect(idBase + 'Before', it.before, 'Only right before this sequence');
-		var rDates = rule('Dates', 'Only on certain dates', picker.node, !!it.dates);
+		var rDates = rule('Dates', 'Only on certain dates', datesBody, !!it.dates);
 		var rAfter = rule('After', 'Only right after a sequence', after, !!it.after);
 		var rBefore = rule('Before', 'Only right before a sequence', before, !!it.before);
 		var perHour = el('input', { type: 'number', class: 'form-control form-control-sm banter-perhour', id: idBase + 'PerHour',
@@ -364,9 +431,21 @@
 			get: function () {
 				var out = { dates: null, after: '', before: '', perHour: 0, error: '' };
 				if (rDates.box.checked) {
-					var d = picker.get();
-					if (!d.from || !d.to) out.error = 'Pick both dates, or untick "Only on certain dates".';
-					else out.dates = d;
+					if (!occ.value) {
+						out.error = 'Choose an occasion or Custom dates, or untick "Only on certain dates".';
+					} else if (occ.value === 'between') {
+						var a = holidayDay(fromDay.value);
+						var b = holidayDay(toDay.value);
+						if (!a || !b) out.error = 'Choose both days for "Between two days", or untick "Only on certain dates".';
+						else out.dates = { preset: 'between', fromDay: a[0], toDay: b[0], from: a[2], to: b[2] };
+					} else if (occ.value === 'custom') {
+						var d = picker.get();
+						if (!d.from || !d.to) out.error = 'Pick both dates, or untick "Only on certain dates".';
+						else out.dates = d;
+					} else {
+						var o = occasion(occ.value);
+						out.dates = { preset: o[0], from: o[2], to: o[3] };
+					}
 				}
 				if (rAfter.box.checked) {
 					if (!after.value) out.error = out.error || 'Choose the sequence it plays after, or untick that rule.';
