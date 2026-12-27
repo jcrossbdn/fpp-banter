@@ -119,6 +119,7 @@ class FppBanterStore
         'christmasDay' => array('Christmas Day', '12-25', '12-25'),
         'boxingDay' => array('Boxing Day', '12-26', '12-26'),
         'afterChristmas' => array('After Christmas', '12-26', '06-30'),
+        'afterBoxingDay' => array('After Boxing Day', '12-27', '06-30'),
         'beforeNewYear' => array("Before New Year's", '07-01', '12-31'),
         'newYearsEve' => array("New Year's Eve", '12-31', '12-31'),
         'newYearsDay' => array("New Year's Day", '01-01', '01-01'),
