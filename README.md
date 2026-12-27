@@ -4,7 +4,7 @@ Banter is an FPP plugin for the bits between the songs. You put your jokes, skit
 
 - As many lists as you like, each with any number of items.
 - An item can be a **sequence** (with or without its audio or video), a **media file** on its own, or a whole **FPP playlist** played as one bit.
-- **Date windows.** An item can be limited to an occasion (Before Christmas, Christmas Eve, Christmas Day, Boxing Day, After Christmas, Before New Year's, New Year's Eve, New Year's Day, After New Year's) or to dates of your own, every year.
+- **Date windows.** An item can be limited to an occasion (Before Christmas, Christmas Eve, Christmas Day, Boxing Day, After Christmas, After Boxing Day, Before New Year's, New Year's Eve, New Year's Day, After New Year's) or to dates of your own, every year.
 - **Before / after rules.** An item can be set to play only right after, or only right before, a chosen sequence, so a bit that sets up *Jingle Bells* only plays in front of it.
 - **Import by pattern.** Add many sequences at once with wildcards such as `Joke*` or `Countdown ??`.
 - **Shuffle or in order.** Each list either shuffles (every item plays once before any item plays again, and a new shuffle never starts with the item that just played) or plays its items in order, top to bottom.
@@ -133,6 +133,7 @@ In an item's **Edit** panel (or **Add an item**, or bulk **Set When…**), tick 
 | Christmas Day | Dec 25 only |
 | Boxing Day | Dec 26 only |
 | After Christmas | from Dec 26 |
+| After Boxing Day | from Dec 27 |
 | Before New Year's | up to and including Dec 31 |
 | New Year's Eve | Dec 31 only |
 | New Year's Day | Jan 1 only |
